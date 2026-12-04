@@ -1,0 +1,1779 @@
+﻿using System;
+using System.Collections;
+using MyPooler;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.Tilemaps;
+using TMPro;
+using Random = UnityEngine.Random;
+
+[Serializable]
+public class MapEnemyThemeVisual
+{
+    public string mapName;
+
+    [Header("Quái Thường & Elite (Kéo e1_Controller -> e5_Controller)")]
+    public RuntimeAnimatorController normalAnimator;
+    public Sprite normalSprite;
+
+    [Header("Elite Riêng (Bỏ trống sẽ dùng bộ trên + viền sáng tím)")]
+    public RuntimeAnimatorController eliteAnimator;
+    public Sprite eliteSprite;
+
+    [Header("Boss Cuối Riêng Của Map (Kéo b1_Controller -> b5_Controller)")]
+    public RuntimeAnimatorController bossAnimator;
+    public Sprite bossSprite;
+}
+
+public class EnemyController : MonoBehaviour
+{
+    public static int ActiveCount => EnemySwarmManager.ActiveEnemies.Count;
+    public static int ActiveEliteCount { get; private set; } = 0;
+
+    [System.NonSerialized] public bool IsRegisteredInSwarm = false;
+    [System.NonSerialized] public int SwarmIndex = -1;
+    public bool IsDead => isDead;
+    public bool IsEliteOrBoss => isEliteEnemy || isBossEnemy;
+    public float HitRadius { get; private set; } = 0.45f;
+    public bool HasCustomThemeVisual => hasCustomThemeVisual;
+
+    [Header("Animation & Sprite Riêng Cho 5 Map")]
+    [SerializeField] private MapEnemyThemeVisual[] mapEnemyVisuals = new MapEnemyThemeVisual[5];
+
+    [Header("Chỉ số cơ bản quái thường")]
+    [SerializeField] private float moveSpeed = 4.1f;
+    [SerializeField] private float maxHp = 28f;
+    [SerializeField] private float contactDamage = 34f;
+
+    [Header("Hút EXP từ xa")]
+    [SerializeField] private float basePickupMagnetRadius = 6.5f;
+    [SerializeField] private float pickupMagnetPullSpeed = 15f;
+
+    [Header("Rớt Cục Máu (Health_Orb)")]
+    [SerializeField] private float healthOrbDropChance = 0.05f;
+    [SerializeField] private int maxActiveHealthOrbs = 300;
+
+    [Header("Map Boundaries")]
+    [SerializeField] private float enemyBorderPadding = 0.25f;
+
+    [Header("Visual Scale (Tỷ lệ chiều cao quái thường so với Player)")]
+    [SerializeField] private float normalSizeRatio = 0.75f;
+
+
+    [SerializeField] private float bossVictoryLingerSeconds = 15f;
+
+
+    private float currentHp;
+    private float currentMaxHp;
+    private float currentMoveSpeed;
+    private float currentDamage;
+    private bool isEliteEnemy;
+    private bool isBossEnemy;
+    private bool isDead;
+    private bool hasCustomThemeVisual;
+    private Color baseTintColor = Color.white;
+
+    private float approachAngleOffset;
+    private float contactDamageCooldown = 0f;
+    private Transform playerTransform;
+    private SpriteRenderer spriteRenderer;
+    private Animator enemyAnimator;
+    private SpriteAnimator spriteAnimator;
+    private Collider2D cachedCollider;
+    private Collider2D playerCollider;
+
+    private int animHashIdle;
+    private int animHashMove;
+    private int animHashSkill;
+    private int animHashDie;
+    private bool isCurrentlyMovingAnim;
+
+    // ── GOM SÁT THƯƠNG CHÙM TIA (VD: 20 tia x 150 = 3,000!) ──
+    private float accumulatedPopupDamage = 0f;
+    private float popupFlushTimer = 0f;
+    private bool accumulatedPopupCrit = false;
+    private const float PopupBatchWindow = 0.10f;
+
+    private static Vector2 minMapBounds;
+    private static Vector2 maxMapBounds;
+    private static bool hasMapBounds = false;
+    private static Sprite cachedGlowOrbSprite;
+    private static Sprite cachedRingSprite;
+    private static Sprite cachedWhitePixelSprite;
+    private static PickupMagnetGlobalHelper magnetHelperInstance;
+
+    private static float lastHitPopupTime = -1f;
+    private static float lastBossPopupTime = -1f;
+    private static float deathBurstBudget = 28f;
+    private static int lastBudgetFrame = -1;
+    private static float lastOrbCountCheckTime = -1f;
+    private static int cachedActiveHealthOrbs = 0;
+
+    // ── BIẾN ĐIỀU KHIỂN CHIÊU THỨC ELITE & BOSS ──
+    private float skillCooldownTimer = 0f;
+    private int skillRotationIndex = 0;
+    private bool isBusyCasting = false;
+    private bool isCharging = false;
+    private Vector2 chargeDirection = Vector2.zero;
+    private float chargeTimeLeft = 0f;
+    private float chargeSpeed = 0f;
+    private float afterimageTimer = 0f;
+
+    // ── THANH MÁU ELITE (TRÊN ĐẦU) & BOSS CUỐI (TOP HUD) ──
+    private GameObject eliteHpBarRoot;
+    private Transform eliteHpFillTransform;
+
+    private static GameObject bossHudRoot;
+    private static Image bossHudFillImage;
+    private static TextMeshProUGUI bossHudHpText;
+
+
+    public static void ResetStaticState()
+    {
+        EnemySwarmManager.ClearAll();
+        ActiveEliteCount = 0;
+        hasMapBounds = false;
+        bossHudRoot = null;
+        bossHudFillImage = null;
+        bossHudHpText = null;
+        lastHitPopupTime = -1f;
+        lastBossPopupTime = -1f;
+        lastOrbCountCheckTime = -1f;
+        cachedActiveHealthOrbs = 0;
+        Time.timeScale = 1f;
+        AudioManager.Instance?.SetBossMusicIntensify(false);
+    }
+
+    private void Awake()
+    {
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+
+        enemyAnimator = GetComponent<Animator>();
+        if (enemyAnimator == null)
+            enemyAnimator = GetComponentInChildren<Animator>();
+
+        spriteAnimator = GetComponent<SpriteAnimator>();
+        if (spriteAnimator == null)
+            spriteAnimator = GetComponentInChildren<SpriteAnimator>();
+
+        cachedCollider = GetComponent<Collider2D>();
+    }
+
+    private void OnEnable()
+    {
+        if (Time.timeScale <= 0f && ActiveCount == 0)
+            Time.timeScale = 1f;
+
+        EnemySwarmManager.Register(this);
+        CacheMapBounds();
+        EnsureGlobalPickupMagnet();
+
+        if (playerTransform == null)
+        {
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) playerTransform = playerObj.transform;
+        }
+
+        isDead = false;
+        isBusyCasting = false;
+        isCharging = false;
+        contactDamageCooldown = 0f;
+        skillCooldownTimer = 1.4f;
+        skillRotationIndex = 0;
+        accumulatedPopupDamage = 0f;
+        popupFlushTimer = 0f;
+        accumulatedPopupCrit = false;
+        approachAngleOffset = Random.Range(-42f, 42f);
+
+        SetupSpecialEnemy(false, false);
+
+        if (FixedMapManager.Instance != null && playerTransform != null)
+        {
+            float distToCenter = ((Vector2)transform.position).magnitude;
+            float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
+            if (distToCenter < 2.5f || distToPlayer < 7.5f)
+            {
+                Vector2 safeRingPos = FixedMapManager.Instance.GetSpawnPositionAroundPlayer(playerTransform.position);
+                transform.position = new Vector3(safeRingPos.x, safeRingPos.y, 0f);
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        EnemySwarmManager.Unregister(this);
+        if (isEliteEnemy && !isBossEnemy)
+            ActiveEliteCount = Mathf.Max(0, ActiveEliteCount - 1);
+        if (isBossEnemy)
+            AudioManager.Instance?.SetBossMusicIntensify(false);
+
+        isEliteEnemy = false;
+        isBossEnemy = false;
+        isDead = false;
+        isBusyCasting = false;
+        isCharging = false;
+        accumulatedPopupDamage = 0f;
+
+        StopAllCoroutines();
+        HideHealthBars();
+    }
+
+    private void LateUpdate()
+    {
+        if (accumulatedPopupDamage > 0f)
+        {
+            popupFlushTimer -= Time.unscaledDeltaTime;
+            if (popupFlushTimer <= 0f)
+            {
+                FlushAccumulatedDamagePopup(isKillingBlow: false);
+            }
+        }
+    }
+
+    private void EnsureGlobalPickupMagnet()
+    {
+        if (magnetHelperInstance != null) return;
+        GameObject helperObj = new GameObject("PickupMagnet_GlobalController");
+        magnetHelperInstance = helperObj.AddComponent<PickupMagnetGlobalHelper>();
+        magnetHelperInstance.Configure(basePickupMagnetRadius, pickupMagnetPullSpeed);
+    }
+
+    private float GetBasePlayerSpeed()
+    {
+        // Lấy tốc độ từ CharacterStatsHandler (TopDownCharacter2D) thay vì PlayerController cũ
+        float basePlayerSpd = TopDownPlayerBridge.GetMoveSpeed(playerTransform, 6.2f);
+        return Mathf.Max(3.0f, basePlayerSpd);
+    }
+
+    private static void CacheMapBounds()
+    {
+        if (FixedMapManager.Instance != null)
+        {
+            minMapBounds = FixedMapManager.Instance.MinBounds;
+            maxMapBounds = FixedMapManager.Instance.MaxBounds;
+            hasMapBounds = true;
+            return;
+        }
+
+        if (hasMapBounds) return;
+
+        GameObject mapObj = GameObject.Find("Ground_Tilemap");
+        if (mapObj != null && mapObj.TryGetComponent(out Tilemap groundTilemap))
+        {
+            groundTilemap.CompressBounds();
+            if (groundTilemap.TryGetComponent(out TilemapRenderer tileRenderer))
+            {
+                Bounds bounds = tileRenderer.bounds;
+                minMapBounds = new Vector2(bounds.min.x, bounds.min.y);
+                maxMapBounds = new Vector2(bounds.max.x, bounds.max.y);
+                hasMapBounds = true;
+            }
+        }
+    }
+
+    private float GetPlayerReferenceHeight()
+    {
+        if (playerTransform == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) playerTransform = p.transform;
+        }
+        if (playerTransform != null)
+        {
+            SpriteRenderer pSr = playerTransform.GetComponentInChildren<SpriteRenderer>();
+            if (pSr != null && pSr.bounds.size.y > 0.1f)
+                return pSr.bounds.size.y;
+        }
+        return 0.95f;
+    }
+
+    private float GetPlayerReferenceSpeed()
+    {
+        float basePlayerSpd = GetBasePlayerSpeed();
+        if (PlayerStats.Instance != null)
+            basePlayerSpd *= Mathf.Max(1f, PlayerStats.Instance.moveSpeedMultiplier);
+        return Mathf.Max(2.5f, basePlayerSpd);
+    }
+
+    private void SetWorldHeightScale(float desiredWorldHeight)
+    {
+        if (spriteRenderer != null && spriteRenderer.sprite != null)
+        {
+            float spriteNativeHeight = spriteRenderer.sprite.rect.height / spriteRenderer.sprite.pixelsPerUnit;
+            if (spriteNativeHeight > 0.001f)
+            {
+                float s = desiredWorldHeight / spriteNativeHeight;
+                transform.localScale = new Vector3(s, s, 1f);
+                return;
+            }
+        }
+        transform.localScale = Vector3.one * desiredWorldHeight;
+    }
+
+    private void CacheClipHashes(RuntimeAnimatorController ctrl)
+    {
+        animHashIdle = animHashMove = animHashSkill = animHashDie = 0;
+        if (ctrl == null) return;
+
+        AnimationClip[] clips = ctrl.animationClips;
+        for (int i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] == null) continue;
+            string n = clips[i].name;
+            string lower = n.ToLowerInvariant();
+            int h = Animator.StringToHash(n);
+
+            if (lower.Contains("idle")) animHashIdle = h;
+            else if (lower.Contains("move") || lower.Contains("walk") || lower.Contains("run")) animHashMove = h;
+            else if (lower.Contains("skill") || lower.Contains("attack") || lower.Contains("cast")) animHashSkill = h;
+            else if (lower.Contains("defeat") || lower.Contains("die") || lower.Contains("death")) animHashDie = h;
+        }
+
+        if (animHashIdle == 0 && clips.Length > 0 && clips[0] != null)
+            animHashIdle = Animator.StringToHash(clips[0].name);
+        if (animHashMove == 0) animHashMove = animHashIdle;
+        if (animHashSkill == 0) animHashSkill = animHashMove;
+    }
+
+    private void ApplyMapThemeVisual(bool isElite, bool isBoss)
+    {
+        hasCustomThemeVisual = false;
+        isCurrentlyMovingAnim = false;
+
+        if (spriteAnimator != null)
+        {
+            spriteAnimator.ApplyThemeForCurrentMap(isBoss);
+            hasCustomThemeVisual = true;
+        }
+
+        if (mapEnemyVisuals == null || mapEnemyVisuals.Length == 0) return;
+
+        int mapIdx = Mathf.Clamp(PlayerProgressStore.SelectedMapIndex, 0, mapEnemyVisuals.Length - 1);
+        MapEnemyThemeVisual theme = mapEnemyVisuals[mapIdx];
+        if (theme == null) return;
+
+        RuntimeAnimatorController targetCtrl;
+        Sprite targetSprite;
+
+        if (isBoss)
+        {
+            targetCtrl = theme.bossAnimator != null ? theme.bossAnimator : theme.normalAnimator;
+            targetSprite = theme.bossSprite != null ? theme.bossSprite : theme.normalSprite;
+        }
+        else if (isElite)
+        {
+            targetCtrl = theme.eliteAnimator != null ? theme.eliteAnimator : theme.normalAnimator;
+            targetSprite = theme.eliteSprite != null ? theme.eliteSprite : theme.normalSprite;
+        }
+        else
+        {
+            targetCtrl = theme.normalAnimator;
+            targetSprite = theme.normalSprite;
+        }
+
+        if (targetCtrl != null || targetSprite != null)
+            hasCustomThemeVisual = true;
+
+        if (enemyAnimator != null)
+        {
+            if (targetCtrl != null)
+            {
+                if (spriteAnimator != null) spriteAnimator.enabled = false;
+                enemyAnimator.enabled = true;
+                enemyAnimator.speed = 1f;
+                enemyAnimator.updateMode = AnimatorUpdateMode.Normal;
+                enemyAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                enemyAnimator.runtimeAnimatorController = targetCtrl;
+                CacheClipHashes(targetCtrl);
+
+                enemyAnimator.Rebind();
+                enemyAnimator.Update(0f);
+
+                isCurrentlyMovingAnim = true;
+                if (animHashMove != 0)
+                    enemyAnimator.Play(animHashMove, 0, 0f);
+                enemyAnimator.SetBool("IsMoving", true);
+            }
+            else if (targetSprite != null)
+            {
+                enemyAnimator.enabled = false;
+            }
+        }
+
+        if (spriteRenderer != null && targetSprite != null)
+            spriteRenderer.sprite = targetSprite;
+    }
+
+    public void SetMovingAnimation(bool isMoving)
+    {
+        if (enemyAnimator == null || !enemyAnimator.enabled || enemyAnimator.runtimeAnimatorController == null) return;
+
+        enemyAnimator.speed = 1f;
+        enemyAnimator.SetBool("IsMoving", isMoving);
+
+        if (isMoving && !isCurrentlyMovingAnim)
+        {
+            isCurrentlyMovingAnim = true;
+            if (animHashMove != 0)
+                enemyAnimator.Play(animHashMove, 0, 0f);
+        }
+        else if (!isMoving && isCurrentlyMovingAnim)
+        {
+            isCurrentlyMovingAnim = false;
+            if (animHashIdle != 0)
+                enemyAnimator.Play(animHashIdle, 0, 0f);
+        }
+    }
+
+    public void TriggerSkillAnimation()
+    {
+        if (spriteAnimator != null && spriteAnimator.enabled)
+            spriteAnimator.PlayAttackOnce();
+
+        if (enemyAnimator != null && enemyAnimator.enabled && enemyAnimator.runtimeAnimatorController != null)
+        {
+            enemyAnimator.speed = 1f;
+            isCurrentlyMovingAnim = false;
+            enemyAnimator.SetTrigger("CastSkill");
+            if (animHashSkill != 0)
+                enemyAnimator.Play(animHashSkill, 0, 0f);
+        }
+    }
+
+    public void SetupSpecialEnemy(bool isElite, bool isBoss)
+    {
+        if (isEliteEnemy && !isBossEnemy)
+            ActiveEliteCount = Mathf.Max(0, ActiveEliteCount - 1);
+
+        isEliteEnemy = isElite;
+        isBossEnemy = isBoss;
+
+        if (isEliteEnemy && !isBossEnemy)
+            ActiveEliteCount++;
+
+        ApplyMapThemeVisual(isElite, isBoss);
+
+        if (cachedCollider != null)
+        {
+            cachedCollider.isTrigger = true;
+            cachedCollider.enabled = (isElite || isBoss);
+        }
+
+        int playerLv = LevelSystem.Instance != null ? LevelSystem.Instance.CurrentLevel : 1;
+        float timeMult = WaveDirector.Instance != null ? WaveDirector.Instance.timeMultiplier : 1f;
+        float progress = GameTimer.Instance != null ? GameTimer.Instance.Progress : 0f;
+
+        float playerHeight = GetPlayerReferenceHeight();
+        float realPlayerDps = CalculateRealPlayerDPS();
+        float estShotDamage = EstimatePlayerSingleShotDamage();
+
+        float normalWorldHeight = playerHeight * normalSizeRatio;
+        float hpScale = (1f + (playerLv - 1) * 0.25f) * timeMult;
+
+        HideHealthBars();
+
+        float basePlayerSpeed = GetBasePlayerSpeed();
+        float actualPlayerSpeed = GetPlayerReferenceSpeed();
+
+        if (isBoss)
+        {
+            SetWorldHeightScale(normalWorldHeight * 3.8f);
+            HitRadius = 1.35f;
+            baseTintColor = hasCustomThemeVisual ? Color.white : new Color(1f, 0.22f, 0.08f, 1f);
+            if (spriteRenderer != null) spriteRenderer.sortingOrder = 15;
+
+            currentMoveSpeed = Mathf.Min(basePlayerSpeed * 0.94f, actualPlayerSpeed * 0.80f);
+
+            float minThousandScaleHp = maxHp * 3200f * (1f + progress * 0.5f);
+            currentMaxHp = Mathf.Max(minThousandScaleHp, realPlayerDps * 34f);
+            currentHp = currentMaxHp;
+
+            currentDamage = contactDamage * 2.2f * (1f + progress * 0.5f);
+            skillCooldownTimer = 1.0f;
+
+            ShowBossTopHealthBar();
+            AudioManager.Instance?.SetBossMusicIntensify(true);
+        }
+        else if (isElite)
+        {
+            SetWorldHeightScale(normalWorldHeight * 2.8f);
+            HitRadius = 0.88f;
+            baseTintColor = hasCustomThemeVisual ? new Color(1f, 0.85f, 1f, 1f) : new Color(1f, 0.2f, 0.95f, 1f);
+            if (spriteRenderer != null) spriteRenderer.sortingOrder = 10;
+
+            float eliteSpd = basePlayerSpeed * Mathf.Lerp(0.70f, 0.78f, progress);
+            currentMoveSpeed = Mathf.Min(eliteSpd, actualPlayerSpeed * 0.76f);
+
+            currentMaxHp = Mathf.Max(maxHp * hpScale * 55f, realPlayerDps * 18f);
+            currentHp = currentMaxHp;
+
+            currentDamage = contactDamage * 1.75f * (1f + progress * 0.5f);
+            skillCooldownTimer = 1.6f;
+
+            ShowEliteOverheadHealthBar();
+        }
+        else
+        {
+            SetWorldHeightScale(normalWorldHeight);
+            HitRadius = 0.42f;
+            baseTintColor = Color.white;
+            if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
+
+            float hitsToKill = Mathf.Lerp(1.3f, 2.4f, progress);
+            float dpsBasedHp = estShotDamage * hitsToKill;
+            float timeBasedHp = maxHp * 0.75f * (1f + progress * 1.1f);
+
+            currentMaxHp = Mathf.Max(maxHp * 0.85f, Mathf.Lerp(timeBasedHp, dpsBasedHp, 0.65f));
+            currentHp = currentMaxHp;
+
+            float normalSpd = basePlayerSpeed * Mathf.Lerp(0.65f, 0.82f, progress);
+            currentMoveSpeed = Mathf.Min(normalSpd, actualPlayerSpeed * 0.78f);
+
+            currentDamage = contactDamage * (1.25f + progress * 1.5f + (timeMult - 1f) * 0.5f);
+        }
+
+        if (spriteRenderer != null)
+            spriteRenderer.color = baseTintColor;
+
+        UpdateHealthBarVisuals();
+    }
+
+    private float EstimatePlayerSingleShotDamage()
+    {
+        float bonusDmg = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
+        int lv = LevelSystem.Instance != null ? LevelSystem.Instance.CurrentLevel : 1;
+        return 14f + bonusDmg + (lv - 1) * 4f;
+    }
+
+    private float CalculateRealPlayerDPS()
+    {
+        float bonusDmg = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
+        float aspdMult = PlayerStats.Instance != null ? PlayerStats.Instance.fireRateMultiplier : 1f;
+
+        if (WeaponManager.Instance == null || WeaponManager.Instance.equippedWeapons == null || WeaponManager.Instance.equippedWeapons.Count == 0)
+            return Mathf.Max(30f, (12f + bonusDmg) * aspdMult * 2f);
+
+        float totalDps = 0f;
+        int doubleStacks = Mathf.Min(4, WeaponManager.Instance.GetArcanaStackCount(ArcanaEffectType.DoubleProjectile));
+        int arcanaMult = 1 << doubleStacks;
+
+        foreach (var w in WeaponManager.Instance.equippedWeapons)
+        {
+            if (w.data == null) continue;
+            string wName = w.data.weaponName.ToLower();
+
+            float dmgPerBullet = (w.data.baseDamage * (1f + (w.currentLevel - 1) * 0.25f)) + bonusDmg;
+            int projCount = Mathf.Min(16, (w.data.baseProjectileCount + (w.currentLevel >= 3 ? 1 : 0)) * arcanaMult);
+
+            float levelCdMult = Mathf.Max(0.35f, 1f - (w.currentLevel - 1) * 0.06f);
+            float effectiveCd = Mathf.Max(0.08f, (w.data.baseCooldown * levelCdMult) / Mathf.Max(0.5f, aspdMult));
+
+            if (wName.Contains("liên thanh") || wName.Contains("machine"))
+            {
+                int burstShots = 4 + (w.currentLevel - 1) / 2;
+                float cycleTime = effectiveCd * 0.58f + burstShots * 0.05f;
+                totalDps += (dmgPerBullet * projCount * burstShots) / Mathf.Max(0.22f, cycleTime);
+            }
+            else if (wName.Contains("vô cực") || wName.Contains("đại pháo") || wName.Contains("đại bác") || wName.Contains("infinity"))
+            {
+                totalDps += (dmgPerBullet * projCount * 1.45f) / effectiveCd;
+            }
+            else
+            {
+                totalDps += (dmgPerBullet * projCount) / effectiveCd;
+            }
+        }
+
+        return Mathf.Max(35f, totalDps);
+    }
+
+    // ── HỆ THỐNG HIỂN THỊ THANH MÁU ELITE & BOSS CUỐI ──────────
+    private void ShowEliteOverheadHealthBar()
+    {
+        if (eliteHpBarRoot == null)
+        {
+            eliteHpBarRoot = new GameObject("Elite_WorldHealthBar");
+            eliteHpBarRoot.transform.SetParent(transform, false);
+
+            Sprite whitePx = GetWhitePixelSprite();
+
+            GameObject borderObj = new GameObject("Border");
+            borderObj.transform.SetParent(eliteHpBarRoot.transform, false);
+            borderObj.transform.localScale = new Vector3(1.8f, 0.28f, 1f);
+            SpriteRenderer borderSr = borderObj.AddComponent<SpriteRenderer>();
+            borderSr.sprite = whitePx;
+            borderSr.color = new Color(1f, 0.35f, 1f, 0.98f);
+            borderSr.sortingOrder = 20;
+
+            GameObject bgObj = new GameObject("BG");
+            bgObj.transform.SetParent(eliteHpBarRoot.transform, false);
+            bgObj.transform.localScale = new Vector3(1.7f, 0.2f, 1f);
+            SpriteRenderer bgSr = bgObj.AddComponent<SpriteRenderer>();
+            bgSr.sprite = whitePx;
+            bgSr.color = new Color(0.08f, 0.05f, 0.12f, 0.95f);
+            bgSr.sortingOrder = 21;
+
+            GameObject pivotObj = new GameObject("FillPivot");
+            pivotObj.transform.SetParent(eliteHpBarRoot.transform, false);
+            pivotObj.transform.localPosition = new Vector3(-0.85f, 0f, 0f);
+            eliteHpFillTransform = pivotObj.transform;
+
+            GameObject fillObj = new GameObject("Fill");
+            fillObj.transform.SetParent(pivotObj.transform, false);
+            fillObj.transform.localPosition = new Vector3(0.85f, 0f, 0f);
+            fillObj.transform.localScale = new Vector3(1.7f, 0.2f, 1f);
+            SpriteRenderer fillSr = fillObj.AddComponent<SpriteRenderer>();
+            fillSr.sprite = whitePx;
+            fillSr.color = new Color(0.95f, 0.2f, 1f, 1f);
+            fillSr.sortingOrder = 22;
+        }
+
+        eliteHpBarRoot.SetActive(true);
+        PositionEliteHealthBar();
+    }
+
+    private void PositionEliteHealthBar()
+    {
+        if (eliteHpBarRoot == null || !eliteHpBarRoot.activeSelf) return;
+
+        float parentScale = Mathf.Max(0.01f, Mathf.Abs(transform.localScale.y));
+        float invScale = 1f / parentScale;
+        eliteHpBarRoot.transform.localScale = new Vector3(invScale, invScale, 1f);
+
+        float topOffset = (spriteRenderer != null && spriteRenderer.bounds.size.y > 0.1f)
+            ? (spriteRenderer.bounds.extents.y + 0.35f) * invScale
+            : 1.5f * invScale;
+        eliteHpBarRoot.transform.localPosition = new Vector3(0f, topOffset, 0f);
+    }
+
+    private void ShowBossTopHealthBar()
+    {
+        if (bossHudRoot == null)
+        {
+            Canvas canvas = null;
+            if (StatsHUD.Instance != null)
+                canvas = StatsHUD.Instance.GetComponentInParent<Canvas>();
+            if (canvas == null)
+            {
+                foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    if (c.renderMode == RenderMode.ScreenSpaceOverlay) { canvas = c; break; }
+                }
+            }
+            if (canvas == null) canvas = UnityEngine.Object.FindAnyObjectByType<Canvas>();
+            if (canvas == null) return;
+
+            bossHudRoot = new GameObject("Boss_TopHealthBar_HUD", typeof(RectTransform));
+            bossHudRoot.transform.SetParent(canvas.transform, false);
+            RectTransform rootRt = bossHudRoot.GetComponent<RectTransform>();
+            rootRt.anchorMin = new Vector2(0.5f, 1f);
+            rootRt.anchorMax = new Vector2(0.5f, 1f);
+            rootRt.pivot = new Vector2(0.5f, 1f);
+            rootRt.anchoredPosition = new Vector2(0f, -18f);
+            rootRt.sizeDelta = new Vector2(460f, 44f);
+
+            GameObject titleObj = new GameObject("BossTitle", typeof(RectTransform));
+            titleObj.transform.SetParent(bossHudRoot.transform, false);
+            RectTransform titleRt = titleObj.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0f, 0.52f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.offsetMin = Vector2.zero;
+            titleRt.offsetMax = Vector2.zero;
+
+            TextMeshProUGUI titleTmp = titleObj.AddComponent<TextMeshProUGUI>();
+            titleTmp.text = "[ TRÙM CUỐI ]";
+            titleTmp.fontSize = 16f;
+            titleTmp.fontStyle = FontStyles.Bold;
+            titleTmp.color = new Color(1f, 0.82f, 0.25f, 1f);
+            titleTmp.alignment = TextAlignmentOptions.Center;
+            titleTmp.outlineWidth = 0.25f;
+            titleTmp.outlineColor = Color.black;
+
+            GameObject barBgObj = new GameObject("BarBG", typeof(RectTransform));
+            barBgObj.transform.SetParent(bossHudRoot.transform, false);
+            RectTransform bgRt = barBgObj.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0f);
+            bgRt.anchorMax = new Vector2(1f, 0.50f);
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+
+            Image bgImg = barBgObj.AddComponent<Image>();
+            bgImg.color = new Color(0.10f, 0.04f, 0.04f, 0.94f);
+
+            Outline outline = barBgObj.AddComponent<Outline>();
+            outline.effectColor = new Color(1f, 0.35f, 0.15f, 1f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            GameObject fillObj = new GameObject("BarFill", typeof(RectTransform));
+            fillObj.transform.SetParent(barBgObj.transform, false);
+            RectTransform fillRt = fillObj.GetComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = new Vector2(2f, 2f);
+            fillRt.offsetMax = new Vector2(-2f, -2f);
+
+            bossHudFillImage = fillObj.AddComponent<Image>();
+            bossHudFillImage.sprite = GetWhitePixelSprite();
+            bossHudFillImage.type = Image.Type.Filled;
+            bossHudFillImage.fillMethod = Image.FillMethod.Horizontal;
+            bossHudFillImage.color = new Color(0.95f, 0.16f, 0.12f, 1f);
+
+            GameObject hpTxtObj = new GameObject("HpValueText", typeof(RectTransform));
+            hpTxtObj.transform.SetParent(barBgObj.transform, false);
+            RectTransform hpTxtRt = hpTxtObj.GetComponent<RectTransform>();
+            hpTxtRt.anchorMin = Vector2.zero;
+            hpTxtRt.anchorMax = Vector2.one;
+            hpTxtRt.offsetMin = Vector2.zero;
+            hpTxtRt.offsetMax = Vector2.zero;
+
+            bossHudHpText = hpTxtObj.AddComponent<TextMeshProUGUI>();
+            bossHudHpText.fontSize = 13.5f;
+            bossHudHpText.fontStyle = FontStyles.Bold;
+            bossHudHpText.color = Color.white;
+            bossHudHpText.alignment = TextAlignmentOptions.Center;
+            bossHudHpText.outlineWidth = 0.22f;
+            bossHudHpText.outlineColor = Color.black;
+        }
+
+        bossHudRoot.transform.SetAsLastSibling();
+        bossHudRoot.SetActive(true);
+    }
+
+    private void UpdateHealthBarVisuals()
+    {
+        float ratio = currentMaxHp > 0f ? Mathf.Clamp01(currentHp / currentMaxHp) : 0f;
+
+        if (isEliteEnemy && !isBossEnemy && eliteHpFillTransform != null)
+        {
+            eliteHpFillTransform.localScale = new Vector3(ratio, 1f, 1f);
+        }
+
+        if (isBossEnemy && bossHudRoot != null && bossHudRoot.activeSelf)
+        {
+            if (bossHudFillImage != null)
+                bossHudFillImage.fillAmount = ratio;
+            if (bossHudHpText != null)
+                bossHudHpText.text = $"{Mathf.CeilToInt(Mathf.Max(0f, currentHp)):N0} / {Mathf.CeilToInt(currentMaxHp):N0}";
+        }
+    }
+
+    private void HideHealthBars()
+    {
+        if (eliteHpBarRoot != null)
+            eliteHpBarRoot.SetActive(false);
+
+        if (isBossEnemy && bossHudRoot != null)
+            bossHudRoot.SetActive(false);
+    }
+
+    public void TickSwarmBehavior(Transform playerTf, Vector2 playerPos, float dt)
+    {
+        if (isDead) return;
+        playerTransform = playerTf;
+
+        Vector2 myPos = transform.position;
+        Vector2 toPlayer = playerPos - myPos;
+        float distSq = toPlayer.sqrMagnitude;
+
+        if (contactDamageCooldown > 0f)
+        {
+            contactDamageCooldown -= dt;
+        }
+        else
+        {
+            bool touching;
+            if (playerCollider == null) playerTf.TryGetComponent(out playerCollider);
+            if (playerCollider != null)
+            {
+                // Chạm theo hình capsule thật của Player (không chỉ tâm); ClosestPoint = chính vị trí quái nếu nằm trong collider
+                Vector2 closest = playerCollider.ClosestPoint(myPos);
+                float reachC = HitRadius * 0.75f;
+                touching = (closest - myPos).sqrMagnitude <= reachC * reachC;
+            }
+            else
+            {
+                float reach = HitRadius + 0.28f;
+                touching = distSq <= reach * reach;
+            }
+
+            if (touching && PlayerHealth.Instance != null)
+            {
+                float tickInterval = 0.40f;
+                float dmgMultiplier = isCharging ? 1.45f : 1.0f;
+                PlayerHealth.Instance.TakeDamage(currentDamage * dmgMultiplier * tickInterval);
+                contactDamageCooldown = tickInterval;
+            }
+        }
+
+        if (isBossEnemy)
+        {
+            UpdateBossAI(toPlayer, distSq, dt);
+        }
+        else if (isEliteEnemy)
+        {
+            PositionEliteHealthBar();
+            UpdateEliteAI(toPlayer, distSq, dt);
+        }
+        else
+        {
+            SetMovingAnimation(true);
+            float dist = Mathf.Sqrt(Mathf.Max(0.0001f, distSq));
+            Vector2 seekDir = toPlayer / dist;
+
+            if (dist > 3.2f)
+            {
+                float fadeFactor = Mathf.Clamp01((dist - 3.2f) / 3.5f);
+                float rad = approachAngleOffset * fadeFactor * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(rad);
+                float sin = Mathf.Sin(rad);
+                seekDir = new Vector2(seekDir.x * cos - seekDir.y * sin, seekDir.x * sin + seekDir.y * cos);
+            }
+
+            Vector2 finalMove = seekDir * currentMoveSpeed;
+            if (spriteRenderer != null && Mathf.Abs(finalMove.x) > 0.05f)
+                spriteRenderer.flipX = finalMove.x < 0f;
+
+            Vector3 nextPos = new Vector3(myPos.x + finalMove.x * dt, myPos.y + finalMove.y * dt, 0f);
+            transform.position = ClampPosToMap(nextPos);
+        }
+    }
+
+    private void UpdateEliteAI(Vector2 toPlayer, float distSq, float dt)
+    {
+        if (isCharging)
+        {
+            SetMovingAnimation(true);
+            chargeTimeLeft -= dt;
+            Vector2 dir = toPlayer.normalized;
+            chargeDirection = Vector2.Lerp(chargeDirection, dir, dt * 0.75f).normalized;
+
+            FaceDirection(chargeDirection);
+            MoveAndClamp(chargeDirection * chargeSpeed, dt);
+            SpawnDashAfterimage(new Color(0.95f, 0.25f, 1f, 0.42f), dt);
+
+            if (chargeTimeLeft <= 0f)
+            {
+                isCharging = false;
+                if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+            }
+            return;
+        }
+
+        if (isBusyCasting)
+        {
+            SetMovingAnimation(false);
+            return;
+        }
+
+        skillCooldownTimer -= dt;
+        if (skillCooldownTimer <= 0f)
+        {
+            skillCooldownTimer = 3.2f;
+            StartCoroutine(CastEliteComboRoutine());
+            return;
+        }
+
+        SetMovingAnimation(true);
+        Vector2 seekDir = toPlayer.normalized;
+        FaceDirection(seekDir);
+        MoveAndClamp(seekDir * currentMoveSpeed, dt);
+    }
+
+    private IEnumerator CastEliteComboRoutine()
+    {
+        isBusyCasting = true;
+        SetMovingAnimation(false);
+        TriggerSkillAnimation();
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.78f, 1f, 1f);
+
+        float playerSpd = GetPlayerReferenceSpeed();
+        float bulletSpd = playerSpd * 1.65f;
+
+        float windup = 0.52f;
+        while (windup > 0f)
+        {
+            if (isDead || playerTransform == null) yield break;
+            windup -= Time.deltaTime;
+            FaceDirection(GetPredictedDirection(bulletSpd));
+            yield return null;
+        }
+
+        AudioManager.Instance?.PlayBossSkill();
+        Vector2 finalAimDir = GetPredictedDirection(bulletSpd);
+        FireFanProjectiles(finalAimDir, 5, 48f, bulletSpd, currentDamage * 0.72f, new Color(0.95f, 0.25f, 1f, 1f), 0.62f);
+
+        isBusyCasting = false;
+        isCharging = true;
+        chargeDirection = finalAimDir;
+        chargeSpeed = playerSpd * 1.52f;
+        chargeTimeLeft = 0.80f;
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.18f, 0.88f, 1f);
+    }
+
+    private void UpdateBossAI(Vector2 toPlayer, float distSq, float dt)
+    {
+        if (TryGetComponent(out BossHellController hellCtrl))
+        {
+            bool casting = hellCtrl.IsExecutingMajorSkill;
+            SetMovingAnimation(!casting);
+            Vector2 dir = toPlayer.normalized;
+            FaceDirection(dir);
+            if (!casting)
+                MoveAndClamp(dir * currentMoveSpeed, dt);
+            return;
+        }
+
+        if (isCharging)
+        {
+            SetMovingAnimation(true);
+            chargeTimeLeft -= dt;
+            Vector2 dir = toPlayer.normalized;
+            chargeDirection = Vector2.Lerp(chargeDirection, dir, dt * 0.9f).normalized;
+
+            FaceDirection(chargeDirection);
+            MoveAndClamp(chargeDirection * chargeSpeed, dt);
+            SpawnDashAfterimage(new Color(1f, 0.28f, 0.08f, 0.45f), dt);
+
+            if (chargeTimeLeft <= 0f)
+            {
+                isCharging = false;
+                if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+            }
+            return;
+        }
+
+        if (isBusyCasting)
+        {
+            SetMovingAnimation(false);
+            return;
+        }
+
+        skillCooldownTimer -= dt;
+        if (skillCooldownTimer <= 0f)
+        {
+            bool enraged = currentHp <= currentMaxHp * 0.5f;
+            skillCooldownTimer = enraged ? 1.35f : 1.75f;
+
+            int pattern = skillRotationIndex % 3;
+            skillRotationIndex++;
+
+            if (pattern == 0)
+                StartCoroutine(BossSkill_HomingCharge(enraged));
+            else if (pattern == 1)
+                StartCoroutine(BossSkill_MeteorRain(enraged));
+            else
+                StartCoroutine(BossSkill_SpiralFireballs(enraged));
+            return;
+        }
+
+        SetMovingAnimation(true);
+        Vector2 seekDir = toPlayer.normalized;
+        FaceDirection(seekDir);
+        MoveAndClamp(seekDir * currentMoveSpeed, dt);
+    }
+
+    private void SpawnDashAfterimage(Color ghostColor, float dt)
+    {
+        afterimageTimer -= dt;
+        if (afterimageTimer > 0f || spriteRenderer == null || spriteRenderer.sprite == null) return;
+        afterimageTimer = 0.055f;
+
+        GameObject ghost = new GameObject("Boss_DashAfterimage");
+        ghost.transform.position = transform.position;
+        ghost.transform.localScale = transform.localScale;
+
+        SpriteRenderer sr = ghost.AddComponent<SpriteRenderer>();
+        sr.sprite = spriteRenderer.sprite;
+        sr.flipX = spriteRenderer.flipX;
+        sr.color = ghostColor;
+        sr.sortingOrder = spriteRenderer.sortingOrder - 1;
+
+        ghost.AddComponent<FadeAndDestroyVisual>().Init(0.24f);
+    }
+
+    private IEnumerator BossSkill_HomingCharge(bool enraged)
+    {
+        isBusyCasting = true;
+        SetMovingAnimation(false);
+        TriggerSkillAnimation();
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.85f, 0.2f, 1f);
+
+        float playerSpd = GetPlayerReferenceSpeed();
+        float bulletSpd = playerSpd * 2.15f;
+
+        float windup = 0.42f;
+        while (windup > 0f)
+        {
+            if (isDead || playerTransform == null) yield break;
+            windup -= Time.deltaTime;
+            FaceDirection(GetPredictedDirection(bulletSpd));
+            yield return null;
+        }
+
+        AudioManager.Instance?.PlayBossSkill();
+        Vector2 predictedDir = GetPredictedDirection(bulletSpd);
+        FireFanProjectiles(predictedDir, enraged ? 9 : 7, 72f, bulletSpd, currentDamage * 0.78f, new Color(1f, 0.38f, 0.08f, 1f), 0.84f);
+
+        isBusyCasting = false;
+        isCharging = true;
+        chargeDirection = predictedDir;
+        chargeSpeed = playerSpd * (enraged ? 2.25f : 2.0f);
+        chargeTimeLeft = 0.95f;
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.1f, 0.1f, 1f);
+    }
+
+    private IEnumerator BossSkill_MeteorRain(bool enraged)
+    {
+        isBusyCasting = true;
+        SetMovingAnimation(false);
+        TriggerSkillAnimation();
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.55f, 0.15f, 1f);
+        AudioManager.Instance?.PlayBossSkill();
+
+        int meteorCount = enraged ? 12 : 8;
+        float blastRadius = enraged ? 2.8f : 2.35f;
+
+        for (int i = 0; i < meteorCount; i++)
+        {
+            if (isDead || playerTransform == null) yield break;
+
+            Vector2 targetPos = (i % 3 == 0)
+                ? (Vector2)playerTransform.position + EnemySwarmManager.PlayerVelocity * 0.42f
+                : (Vector2)playerTransform.position + Random.insideUnitCircle * 7.2f;
+
+            targetPos = ClampPosToMap(targetPos);
+            StartCoroutine(SpawnSingleMeteorStrike(targetPos, blastRadius, currentDamage * 1.05f, 0.82f));
+            yield return new WaitForSeconds(0.09f);
+        }
+
+        yield return new WaitForSeconds(0.15f);
+        isBusyCasting = false;
+        if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+    }
+
+    private IEnumerator SpawnSingleMeteorStrike(Vector2 strikePos, float radius, float dmg, float teleDuration)
+    {
+        GameObject warnRoot = new GameObject("Meteor_Telegraph");
+        warnRoot.transform.position = strikePos;
+
+        GameObject fillObj = new GameObject("DangerFill");
+        fillObj.transform.SetParent(warnRoot.transform, false);
+        fillObj.transform.localScale = Vector3.one * (radius * 2f);
+        SpriteRenderer fillSr = fillObj.AddComponent<SpriteRenderer>();
+        fillSr.sprite = GetGlowOrbSprite();
+        fillSr.sortingOrder = 4;
+
+        GameObject outerRingObj = new GameObject("OuterBorderRing");
+        outerRingObj.transform.SetParent(warnRoot.transform, false);
+        outerRingObj.transform.localScale = Vector3.one * (radius * 2f);
+        SpriteRenderer outerSr = outerRingObj.AddComponent<SpriteRenderer>();
+        outerSr.sprite = GetRingSprite();
+        outerSr.color = new Color(1f, 0.35f, 0.08f, 0.92f);
+        outerSr.sortingOrder = 5;
+
+        GameObject shrinkRingObj = new GameObject("CountdownRing");
+        shrinkRingObj.transform.SetParent(warnRoot.transform, false);
+        SpriteRenderer shrinkSr = shrinkRingObj.AddComponent<SpriteRenderer>();
+        shrinkSr.sprite = GetRingSprite();
+        shrinkSr.color = new Color(1f, 0.88f, 0.25f, 0.95f);
+        shrinkSr.sortingOrder = 6;
+
+        float t = 0f;
+        while (t < teleDuration)
+        {
+            t += Time.deltaTime;
+            float ratio = Mathf.Clamp01(t / teleDuration);
+            float pulse = Mathf.PingPong(t * 10f, 1f);
+
+            fillSr.color = new Color(1f, 0.16f, 0.06f, 0.16f + ratio * 0.26f + pulse * 0.10f);
+            float shrinkScale = Mathf.Lerp(radius * 2f, 0.15f, ratio);
+            shrinkRingObj.transform.localScale = Vector3.one * shrinkScale;
+            yield return null;
+        }
+
+        SpawnShockwaveRing(strikePos, radius, new Color(1f, 0.65f, 0.15f, 0.95f));
+        CombatVFX.Instance?.PlayDeathBurst(strikePos, new Color(1f, 0.42f, 0.08f, 1f));
+
+        if (playerTransform != null && PlayerHealth.Instance != null)
+        {
+            if (Vector2.Distance(playerTransform.position, strikePos) <= radius * 0.92f)
+            {
+                PlayerHealth.Instance.TakeDamage(dmg);
+            }
+        }
+
+        Destroy(warnRoot);
+    }
+
+    private void SpawnShockwaveRing(Vector2 pos, float targetRadius, Color col)
+    {
+        GameObject waveObj = new GameObject("Meteor_Shockwave");
+        waveObj.transform.position = pos;
+        waveObj.transform.localScale = Vector3.one * 0.35f;
+
+        SpriteRenderer sr = waveObj.AddComponent<SpriteRenderer>();
+        sr.sprite = GetRingSprite();
+        sr.color = col;
+        sr.sortingOrder = 17;
+
+        waveObj.AddComponent<ExpandAndFadeRing>().Init(targetRadius * 2.3f, 0.28f);
+    }
+
+    private IEnumerator BossSkill_SpiralFireballs(bool enraged)
+    {
+        isBusyCasting = true;
+        SetMovingAnimation(false);
+        TriggerSkillAnimation();
+        if (spriteRenderer != null && !hasCustomThemeVisual)
+            spriteRenderer.color = new Color(1f, 0.65f, 0.15f, 1f);
+        AudioManager.Instance?.PlayBossSkill();
+
+        float bulletSpd = GetPlayerReferenceSpeed() * 1.95f;
+        int waves = enraged ? 4 : 3;
+        int bulletsPerWave = enraged ? 16 : 12;
+
+        for (int w = 0; w < waves; w++)
+        {
+            if (isDead || playerTransform == null) yield break;
+
+            float baseAngle = Vector2.SignedAngle(Vector2.right, (Vector2)playerTransform.position - (Vector2)transform.position) + (w * 15f);
+            for (int b = 0; b < bulletsPerWave; b++)
+            {
+                float angle = baseAngle + b * (360f / bulletsPerWave);
+                Vector2 dir = Quaternion.Euler(0, 0, angle) * Vector2.right;
+                SpawnBossProjectile(transform.position, dir, bulletSpd, currentDamage * 0.75f, new Color(1f, 0.32f, 0.06f, 1f), 0.78f);
+            }
+            yield return new WaitForSeconds(0.24f);
+        }
+
+        isBusyCasting = false;
+        if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+    }
+
+    private void FireFanProjectiles(Vector2 centerDir, int count, float spreadAngle, float speed, float dmg, Color col, float size)
+    {
+        if (count <= 1)
+        {
+            SpawnBossProjectile(transform.position, centerDir, speed, dmg, col, size);
+            return;
+        }
+
+        float startAngle = -spreadAngle * 0.5f;
+        float step = spreadAngle / (count - 1);
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 dir = Quaternion.Euler(0, 0, startAngle + step * i) * centerDir;
+            SpawnBossProjectile(transform.position, dir, speed, dmg, col, size);
+        }
+    }
+
+    private void SpawnBossProjectile(Vector3 origin, Vector2 dir, float speed, float dmg, Color col, float size)
+    {
+        GameObject proj = new GameObject("Boss_EnergyOrb");
+        proj.transform.position = origin;
+        proj.transform.localScale = Vector3.one * size;
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        proj.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+
+        SpriteRenderer outerSr = proj.AddComponent<SpriteRenderer>();
+        outerSr.sprite = GetGlowOrbSprite();
+        outerSr.color = col;
+        outerSr.sortingOrder = 16;
+
+        GameObject coreObj = new GameObject("Core");
+        coreObj.transform.SetParent(proj.transform, false);
+        coreObj.transform.localScale = Vector3.one * 0.52f;
+        SpriteRenderer coreSr = coreObj.AddComponent<SpriteRenderer>();
+        coreSr.sprite = GetGlowOrbSprite();
+        coreSr.color = new Color(1f, 0.96f, 0.78f, 1f);
+        coreSr.sortingOrder = 17;
+
+        GameObject tailObj = new GameObject("Tail");
+        tailObj.transform.SetParent(proj.transform, false);
+        tailObj.transform.localPosition = new Vector3(-0.55f, 0f, 0f);
+        tailObj.transform.localScale = new Vector3(1.55f, 0.45f, 1f);
+        SpriteRenderer tailSr = tailObj.AddComponent<SpriteRenderer>();
+        tailSr.sprite = GetGlowOrbSprite();
+        tailSr.color = new Color(col.r, col.g, col.b, 0.58f);
+        tailSr.sortingOrder = 15;
+
+        BossFireballProjectile logic = proj.AddComponent<BossFireballProjectile>();
+        logic.Init(dir.normalized, speed, dmg, playerTransform, col);
+    }
+
+    private Vector2 GetPredictedDirection(float projectileSpeed)
+    {
+        if (playerTransform == null) return Vector2.down;
+        Vector2 toPlayer = (Vector2)playerTransform.position - (Vector2)transform.position;
+        float travelTime = Mathf.Clamp(toPlayer.magnitude / Mathf.Max(1f, projectileSpeed), 0.08f, 0.7f);
+        Vector2 predictedPos = (Vector2)playerTransform.position + EnemySwarmManager.PlayerVelocity * (travelTime * 0.65f);
+        return (predictedPos - (Vector2)transform.position).normalized;
+    }
+
+    private static Sprite GetGlowOrbSprite()
+    {
+        if (cachedGlowOrbSprite != null) return cachedGlowOrbSprite;
+        int res = 48;
+        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+        Color[] cols = new Color[res * res];
+        Vector2 c = new Vector2(res * 0.5f, res * 0.5f);
+        float maxR = res * 0.48f;
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), c);
+                float norm = Mathf.Clamp01(1f - (d / maxR));
+                float alpha = Mathf.Pow(norm, 1.45f);
+                cols[y * res + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        tex.SetPixels(cols);
+        tex.Apply();
+        cachedGlowOrbSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f), res);
+        return cachedGlowOrbSprite;
+    }
+
+    private static Sprite GetRingSprite()
+    {
+        if (cachedRingSprite != null) return cachedRingSprite;
+        int res = 64;
+        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+        Color[] cols = new Color[res * res];
+        Vector2 c = new Vector2(res * 0.5f, res * 0.5f);
+        float outerR = res * 0.47f;
+        float innerR = res * 0.40f;
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), c);
+                if (d <= outerR && d >= innerR)
+                {
+                    float edge = 1f - Mathf.Abs(d - (outerR + innerR) * 0.5f) / ((outerR - innerR) * 0.5f);
+                    cols[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(edge * 1.4f));
+                }
+                else
+                {
+                    cols[y * res + x] = Color.clear;
+                }
+            }
+        }
+        tex.SetPixels(cols);
+        tex.Apply();
+        cachedRingSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f), res);
+        return cachedRingSprite;
+    }
+
+    private static Sprite GetWhitePixelSprite()
+    {
+        if (cachedWhitePixelSprite != null) return cachedWhitePixelSprite;
+        Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        tex.SetPixels(new[] { Color.white, Color.white, Color.white, Color.white });
+        tex.Apply();
+        cachedWhitePixelSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
+        return cachedWhitePixelSprite;
+    }
+
+    private void FaceDirection(Vector2 dir)
+    {
+        if (spriteRenderer != null && Mathf.Abs(dir.x) > 0.05f)
+            spriteRenderer.flipX = dir.x < 0f;
+    }
+
+    private void MoveAndClamp(Vector2 movement, float dt)
+    {
+        Vector3 nextPos = transform.position + (Vector3)(movement * dt);
+        transform.position = ClampPosToMap(nextPos);
+    }
+
+    /// <summary>Đẩy nhẹ quái để không chồng lên nhau (do EnemySwarmManager gọi).</summary>
+    public void ApplySeparationOffset(Vector2 delta)
+    {
+        if (isDead) return;
+        Vector3 pos = transform.position;
+        transform.position = ClampPosToMap(new Vector3(pos.x + delta.x, pos.y + delta.y, 0f));
+    }
+
+    public Vector3 ClampPosToMap(Vector3 pos)
+    {
+        if (!hasMapBounds) return pos;
+        float halfSize = (spriteRenderer != null) ? Mathf.Min(spriteRenderer.bounds.extents.x, 2.2f) : enemyBorderPadding;
+        pos.x = Mathf.Clamp(pos.x, minMapBounds.x + halfSize, maxMapBounds.x - halfSize);
+        pos.y = Mathf.Clamp(pos.y, minMapBounds.y + halfSize, maxMapBounds.y - halfSize);
+        return pos;
+    }
+
+    private static void RefreshVfxBudgets()
+    {
+        int frame = Time.frameCount;
+        if (frame != lastBudgetFrame)
+        {
+            lastBudgetFrame = frame;
+            deathBurstBudget = Mathf.Min(28f, deathBurstBudget + Time.unscaledDeltaTime * 30f);
+        }
+    }
+
+    private void FlushAccumulatedDamagePopup(bool isKillingBlow)
+    {
+        if (accumulatedPopupDamage <= 0f) return;
+
+        bool canShow = isKillingBlow
+            || ((isEliteEnemy || isBossEnemy) && Time.unscaledTime - lastBossPopupTime >= 0.08f)
+            || (!isEliteEnemy && !isBossEnemy && Time.unscaledTime - lastHitPopupTime >= 0.04f);
+
+        if (canShow)
+        {
+            if (isEliteEnemy || isBossEnemy) lastBossPopupTime = Time.unscaledTime;
+            else lastHitPopupTime = Time.unscaledTime;
+
+            bool isBigHit = accumulatedPopupCrit || accumulatedPopupDamage >= 120f || isEliteEnemy || isBossEnemy;
+            EpicDamagePopup.Spawn(transform.position, accumulatedPopupDamage, isBigHit, isBossEnemy, isKillingBlow);
+        }
+
+        accumulatedPopupDamage = 0f;
+        accumulatedPopupCrit = false;
+    }
+
+    public void TakeDamage(float amount)
+    {
+        if (isDead) return;
+
+        if (isBossEnemy && ActiveEliteCount > 0)
+            amount *= 0.65f;
+
+        currentHp -= amount;
+        bool isKillingBlow = currentHp <= 0f;
+        UpdateHealthBarVisuals();
+
+        if (spriteRenderer != null && !isCharging && !isBusyCasting)
+            spriteRenderer.color = baseTintColor;
+
+        // Gom sát thương chùm tia trúng trong 0.10s thành 1 con số tổng duy nhất
+        accumulatedPopupDamage += amount;
+        if (amount >= 45f) accumulatedPopupCrit = true;
+        if (popupFlushTimer <= 0f)
+            popupFlushTimer = PopupBatchWindow;
+
+        AudioManager.Instance?.PlayHitEnemy();
+
+        if (isKillingBlow)
+        {
+            isDead = true;
+            FlushAccumulatedDamagePopup(isKillingBlow: true);
+            Die();
+        }
+    }
+
+    private static int GetActiveHealthOrbCount()
+    {
+        if (Time.unscaledTime - lastOrbCountCheckTime < 0.25f)
+            return cachedActiveHealthOrbs;
+
+        lastOrbCountCheckTime = Time.unscaledTime;
+        int count = 0;
+        var renderers = GameObject.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            SpriteRenderer sr = renderers[i];
+            if (sr != null && sr.gameObject.activeInHierarchy && sr.name.Contains("Health_Orb"))
+                count++;
+        }
+        cachedActiveHealthOrbs = count;
+        return count;
+    }
+
+    private void Die()
+    {
+        StopAllCoroutines();
+        HideHealthBars();
+        EnemySwarmManager.Unregister(this);
+
+        WeaponManager.Instance?.NotifyEnemyKilled();
+
+        RefreshVfxBudgets();
+        if (deathBurstBudget >= 1f || isEliteEnemy || isBossEnemy)
+        {
+            deathBurstBudget -= 1f;
+            AudioManager.Instance?.PlayEnemyDie(isEliteEnemy || isBossEnemy);
+
+            Color burstColor = isBossEnemy
+                ? new Color(1f, 0.85f, 0.1f)
+                : (isEliteEnemy ? new Color(0.8f, 0.2f, 1f) : new Color(1f, 0.35f, 0.1f));
+
+            CombatVFX.Instance?.PlayDeathBurst(transform.position, burstColor);
+        }
+
+        int gemCount = isBossEnemy ? 20 : (isEliteEnemy ? 5 : (ActiveCount > 150 ? (Random.value < 0.55f ? 1 : 0) : 1));
+        for (int i = 0; i < gemCount; i++)
+        {
+            Vector2 scatter = Random.insideUnitCircle * (isBossEnemy ? 1.8f : 0.45f);
+            ObjectPooler.Instance.GetFromPool("EXP_Gem", transform.position + (Vector3)scatter, Quaternion.identity);
+        }
+
+        // Tỷ lệ rớt 5% từ quái thường (100% từ Elite/Boss), tối đa 50 cục máu cùng lúc trên sân
+        if (GetActiveHealthOrbCount() < maxActiveHealthOrbs && (isEliteEnemy || isBossEnemy || Random.value < healthOrbDropChance))
+        {
+            ObjectPooler.Instance.GetFromPool("Health_Orb", transform.position, Quaternion.identity);
+            cachedActiveHealthOrbs++;
+        }
+
+        if ((isEliteEnemy || isBossEnemy) && WaveDirector.Instance != null)
+        {
+            WaveDirector.Instance.DropChestAt(transform.position);
+        }
+
+        if (isBossEnemy)
+        {
+            isBossEnemy = false;
+            PlayerProgressStore.RecordBossDefeated();
+            AudioManager.Instance?.SetBossMusicIntensify(false);
+
+            // Ngắt mọi đòn đánh Boss & tắt collider để người chơi đi lại tự do nhặt đồ
+            if (TryGetComponent(out BossHellController hellAI))
+                hellAI.StopBossImmediately();
+            if (cachedCollider != null)
+                cachedCollider.enabled = false;
+
+            // Chạy animation Hàng 4 (Boss hóa thành đống củi / vũng độc / đống đá / đống tro / lưỡi hái)
+            StartCoroutine(BossDeathRemainsAndLingerRoutine());
+            return;
+        }
+
+        gameObject.SetActive(false);
+    }
+    private void TriggerVictoryMusicContinuous()
+    {
+        if (AudioManager.Instance == null) return;
+
+        // Gọi PlayVictoryMusic() nếu AudioManager có sẵn hàm này
+        var method = typeof(AudioManager).GetMethod("PlayVictoryMusic",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        if (method != null)
+        {
+            method.Invoke(AudioManager.Instance, null);
+        }
+        else
+        {
+            AudioManager.Instance.PlayLevelUp();
+        }
+
+        // Bật chế độ loop trên AudioSource nhạc nền để nhạc Victory phát liên tục tới khi về Menu
+        foreach (AudioSource src in AudioManager.Instance.GetComponentsInChildren<AudioSource>(true))
+        {
+            if (src != null && src.isPlaying && src.clip != null && src.clip.length > 3f)
+            {
+                src.loop = true;
+            }
+        }
+    }
+    private IEnumerator BossDeathRemainsAndLingerRoutine()
+    {
+        AudioManager.Instance?.PlayVictory();
+        // 1. Phát animation chết (hàng 4 của sprite 4x4)
+        if (enemyAnimator != null && enemyAnimator.enabled && animHashDie != 0)
+        {
+            enemyAnimator.speed = 1f;
+            enemyAnimator.Play(animHashDie, 0, 0f);
+            yield return new WaitForSeconds(0.75f);
+            // Khóa cứng ở frame cuối cùng (đống củi / đá / tro / vũng độc / lưỡi hái nằm lại trên sân)
+            enemyAnimator.Play(animHashDie, 0, 0.99f);
+            enemyAnimator.speed = 0f;
+        }
+
+        // 2. Tạo banner đếm ngược tận hưởng thành quả (10-30s) ngay phía trên màn hình
+        Canvas canvas = StatsHUD.Instance != null
+            ? StatsHUD.Instance.GetComponentInParent<Canvas>()
+            : UnityEngine.Object.FindAnyObjectByType<Canvas>();
+
+        GameObject bannerObj = null;
+        TextMeshProUGUI bannerTxt = null;
+        if (canvas != null)
+        {
+            bannerObj = new GameObject("BossVictoryLingerBanner", typeof(RectTransform));
+            bannerObj.transform.SetParent(canvas.transform, false);
+            RectTransform rt = bannerObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -24f);
+            rt.sizeDelta = new Vector2(620f, 44f);
+
+            bannerTxt = bannerObj.AddComponent<TextMeshProUGUI>();
+            bannerTxt.fontSize = 20f;
+            bannerTxt.fontStyle = FontStyles.Bold;
+            bannerTxt.color = new Color(1f, 0.88f, 0.28f, 1f);
+            bannerTxt.alignment = TextAlignmentOptions.Center;
+            bannerTxt.outlineWidth = 0.28f;
+            bannerTxt.outlineColor = Color.black;
+        }
+
+        float linger = Mathf.Clamp(bossVictoryLingerSeconds, 10f, 30f);
+        while (linger > 0f)
+        {
+            linger -= Time.deltaTime;
+            if (bannerTxt != null)
+                bannerTxt.text = $"ĐÃ HẠ GỤC BOSS! TẬN HƯỞNG CHIẾN LỢI PHẨM... ({Mathf.CeilToInt(Mathf.Max(0f, linger))}s)";
+            yield return null;
+        }
+
+        if (bannerObj != null)
+            Destroy(bannerObj);
+
+        if (PlayerHealth.Instance != null)
+            PlayerHealth.Instance.TriggerVictory();
+
+        gameObject.SetActive(false);
+    }
+}
+
+public class BossFireballProjectile : MonoBehaviour
+{
+    private Vector2 moveDir;
+    private float speed;
+    private float damage;
+    private Transform targetPlayer;
+    private Color burstColor;
+    private float lifeTime = 4.2f;
+
+    public void Init(Vector2 dir, float spd, float dmg, Transform player, Color col)
+    {
+        moveDir = dir;
+        speed = spd;
+        damage = dmg;
+        targetPlayer = player;
+        burstColor = col;
+    }
+
+    private void Update()
+    {
+        transform.position += (Vector3)(moveDir * speed * Time.deltaTime);
+        lifeTime -= Time.deltaTime;
+
+        if (targetPlayer != null && PlayerHealth.Instance != null)
+        {
+            float hitRadius = transform.localScale.x * 0.40f + 0.22f;
+            if (Vector2.Distance(transform.position, targetPlayer.position) <= hitRadius)
+            {
+                PlayerHealth.Instance.TakeDamage(damage);
+                CombatVFX.Instance?.PlayDeathBurst(transform.position, burstColor);
+                Destroy(gameObject);
+                return;
+            }
+        }
+
+        if (lifeTime <= 0f)
+            Destroy(gameObject);
+    }
+}
+
+public class FadeAndDestroyVisual : MonoBehaviour
+{
+    private SpriteRenderer sr;
+    private float duration;
+    private float elapsed;
+    private Color startColor;
+
+    public void Init(float dur)
+    {
+        sr = GetComponent<SpriteRenderer>();
+        duration = Mathf.Max(0.05f, dur);
+        if (sr != null) startColor = sr.color;
+    }
+
+    private void Update()
+    {
+        elapsed += Time.deltaTime;
+        float ratio = Mathf.Clamp01(elapsed / duration);
+        if (sr != null)
+            sr.color = new Color(startColor.r, startColor.g, startColor.b, startColor.a * (1f - ratio));
+
+        if (ratio >= 1f)
+            Destroy(gameObject);
+    }
+}
+
+public class ExpandAndFadeRing : MonoBehaviour
+{
+    private SpriteRenderer sr;
+    private float targetScale;
+    private float duration;
+    private float elapsed;
+    private Color startColor;
+
+    public void Init(float endScale, float dur)
+    {
+        sr = GetComponent<SpriteRenderer>();
+        targetScale = endScale;
+        duration = Mathf.Max(0.05f, dur);
+        if (sr != null) startColor = sr.color;
+    }
+
+    private void Update()
+    {
+        elapsed += Time.deltaTime;
+        float ratio = Mathf.Clamp01(elapsed / duration);
+        float s = Mathf.Lerp(0.35f, targetScale, ratio);
+        transform.localScale = Vector3.one * s;
+
+        if (sr != null)
+            sr.color = new Color(startColor.r, startColor.g, startColor.b, startColor.a * (1f - ratio));
+
+        if (ratio >= 1f)
+            Destroy(gameObject);
+    }
+}
+
+public class PickupMagnetGlobalHelper : MonoBehaviour
+{
+    private float magnetRadius = 6.5f;
+    private float pullSpeed = 15f;
+    private Transform playerTf;
+    private float scanTimer = 0f;
+    private static readonly Collider2D[] magnetHitsBuffer = new Collider2D[96];
+
+    public void Configure(float radius, float speed)
+    {
+        magnetRadius = radius;
+        pullSpeed = speed;
+    }
+
+    private void Update()
+    {
+        if (playerTf == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) playerTf = p.transform;
+            else return;
+        }
+
+        int lv = LevelSystem.Instance != null ? LevelSystem.Instance.CurrentLevel : 1;
+        float effectiveRadius = magnetRadius + Mathf.Min(3.5f, (lv - 1) * 0.25f);
+
+        scanTimer -= Time.deltaTime;
+        if (scanTimer > 0f) return;
+        scanTimer = 0.08f;
+
+        int hitCount = Physics2D.OverlapCircleNonAlloc(playerTf.position, effectiveRadius, magnetHitsBuffer);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Transform itemTf = magnetHitsBuffer[i].transform;
+            if (itemTf == null || !itemTf.gameObject.activeInHierarchy) continue;
+
+            string n = itemTf.name;
+            if (n.Contains("EXP_Gem") || n.Contains("ExpGem"))
+            {
+                itemTf.position = Vector3.MoveTowards(itemTf.position, playerTf.position, pullSpeed * 0.08f);
+            }
+        }
+    }
+}
+
+public class EpicDamagePopup : MonoBehaviour
+{
+    private static readonly System.Collections.Generic.Queue<EpicDamagePopup> pool = new System.Collections.Generic.Queue<EpicDamagePopup>(64);
+    private static int activePopups = 0;
+
+    private TextMeshPro tmp;
+    private float elapsed;
+    private float lifetime;
+    private Vector3 velocity;
+    private Vector3 targetScale;
+    private Color baseColor;
+
+    public static void Spawn(Vector3 worldPos, float dmgAmount, bool isCrit, bool isBossHit, bool isKill)
+    {
+        if (activePopups >= 48 && !isBossHit && !isKill) return;
+
+        EpicDamagePopup popup = null;
+        while (pool.Count > 0 && popup == null)
+            popup = pool.Dequeue();
+
+        if (popup == null)
+        {
+            GameObject go = new GameObject("EpicDamagePopup");
+            popup = go.AddComponent<EpicDamagePopup>();
+            popup.tmp = go.AddComponent<TextMeshPro>();
+            popup.tmp.alignment = TextAlignmentOptions.Center;
+            popup.tmp.fontStyle = FontStyles.Bold;
+            popup.tmp.sortingOrder = 120;
+            popup.tmp.outlineWidth = 0.38f;
+            popup.tmp.outlineColor = Color.black;
+        }
+
+        popup.gameObject.SetActive(true);
+        popup.Init(worldPos, dmgAmount, isCrit, isBossHit, isKill);
+    }
+
+    private void Init(Vector3 worldPos, float dmgAmount, bool isCrit, bool isBossHit, bool isKill)
+    {
+        activePopups++;
+        elapsed = 0f;
+        lifetime = isBossHit ? 1.85f : (isKill ? 1.75f : 1.35f);
+
+        float jitterX = isBossHit ? Random.Range(-1.15f, 1.15f) : Random.Range(-0.45f, 0.45f);
+        float jitterY = isBossHit ? Random.Range(0.45f, 1.15f) : Random.Range(0.35f, 0.85f);
+        transform.position = worldPos + new Vector3(jitterX, jitterY, 0f);
+
+        int val = Mathf.Max(1, Mathf.RoundToInt(dmgAmount));
+        tmp.text = (isKill || isCrit) ? $"{val:N0}!" : $"{val:N0}";
+
+        float size = isBossHit ? 7.8f : (isKill ? 8.4f : (isCrit ? 7.2f : 5.8f));
+        if (val >= 200) size += 0.8f;
+        tmp.fontSize = size;
+
+        baseColor = isBossHit
+            ? new Color(1f, 0.04f, 0.14f, 1f)
+            : (isKill
+                ? new Color(1f, 0.08f, 0.08f, 1f)
+                : new Color(1f, 0.22f, 0.18f, 1f));
+        tmp.color = baseColor;
+
+        targetScale = Vector3.one * (isBossHit ? 1.18f : (isKill ? 1.16f : 1.0f));
+        transform.localScale = targetScale * 0.4f;
+
+        velocity = new Vector3(Random.Range(-0.65f, 0.65f), Random.Range(1.5f, 2.3f), 0f);
+    }
+
+    private void Update()
+    {
+        if (Time.timeScale <= 0f) return;
+
+        elapsed += Time.deltaTime;
+        float t = elapsed / lifetime;
+
+        if (t < 0.12f)
+        {
+            float p = t / 0.12f;
+            transform.localScale = Vector3.Lerp(targetScale * 0.4f, targetScale * 1.42f, p);
+        }
+        else if (t < 0.24f)
+        {
+            float p = (t - 0.12f) / 0.12f;
+            transform.localScale = Vector3.Lerp(targetScale * 1.42f, targetScale, p);
+        }
+
+        transform.position += velocity * Time.deltaTime;
+        velocity *= (1f - Time.deltaTime * 1.4f);
+
+        if (t > 0.65f)
+        {
+            float alpha = 1f - ((t - 0.65f) / 0.35f);
+            tmp.color = new Color(baseColor.r, baseColor.g, baseColor.b, Mathf.Clamp01(alpha));
+        }
+
+        if (elapsed >= lifetime)
+        {
+            activePopups = Mathf.Max(0, activePopups - 1);
+            gameObject.SetActive(false);
+            pool.Enqueue(this);
+        }
+    }
+}

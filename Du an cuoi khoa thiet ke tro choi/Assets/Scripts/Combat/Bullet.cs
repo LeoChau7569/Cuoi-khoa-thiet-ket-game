@@ -1,0 +1,182 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+public enum BulletVisualStyle
+{
+    Normal,
+    RapidYellow,   // Súng Liên Thanh (màu vàng)
+    CannonPlasma   // Đại Bác (màu xanh plasma)
+}
+
+public class Bullet : MonoBehaviour
+{
+    [SerializeField] private float speed = 16f;
+    [SerializeField] private float lifeTime = 1.35f;
+
+    private Vector2 moveDir;
+    private Vector2 perpDir;
+    private float damage;
+    private float timer;
+    private float age;
+    private int remainingPierce = 0;
+    private float hitRadius = 0.28f;
+    private float collisionCheckTimer = 0f;
+    private bool hasCustomVisualScale = false;
+    private BulletVisualStyle visualStyle = BulletVisualStyle.Normal;
+    private Vector3 baseScale = Vector3.one;
+    private float visualPhase;
+    private SpriteRenderer cachedSr;
+
+    private readonly HashSet<EnemyController> hitTargets = new HashSet<EnemyController>();
+    private static readonly List<EnemyController> swarmQueryBuffer = new List<EnemyController>(16);
+
+    private void Awake()
+    {
+        cachedSr = GetComponentInChildren<SpriteRenderer>();
+    }
+
+    public void SetDirection(Vector2 dir, float dmg = 12f, BulletVisualStyle style = BulletVisualStyle.Normal, float phaseOffset = 0f)
+    {
+        moveDir = dir.normalized;
+        perpDir = new Vector2(-moveDir.y, moveDir.x);
+        damage = dmg;
+        timer = lifeTime;
+        age = 0f;
+        remainingPierce = 0;
+        hitRadius = 0.28f;
+        collisionCheckTimer = 0f;
+        visualStyle = style;
+        visualPhase = phaseOffset;
+        hitTargets.Clear();
+
+        if (cachedSr != null)
+            cachedSr.color = Color.white;
+    }
+    public void SyncBaseScaleFromVisual(Vector3 visualScale)
+    {
+        baseScale = visualScale;
+        hasCustomVisualScale = true;
+        transform.localScale = baseScale;
+    }
+    public void SetPierce(int pierceCount)
+    {
+        remainingPierce = Mathf.Max(0, pierceCount);
+
+        if (visualStyle == BulletVisualStyle.CannonPlasma || remainingPierce >= 5)
+            hitRadius = 0.42f;
+        else if (visualStyle == BulletVisualStyle.RapidYellow || remainingPierce >= 2)
+            hitRadius = 0.34f;
+        else
+            hitRadius = 0.28f;
+
+        if (!hasCustomVisualScale)
+        {
+            baseScale = remainingPierce >= 5 ? Vector3.one * 1.45f
+                      : (remainingPierce >= 2 ? Vector3.one * 1.15f : Vector3.one);
+        }
+        transform.localScale = baseScale;
+    }
+
+    public void MultiplyBaseScale(float mult)
+    {
+        baseScale *= mult;
+        transform.localScale = baseScale;
+    }
+
+    private void Update()
+    {
+        if (Time.timeScale <= 0f) return;
+
+        float dt = Time.deltaTime;
+        age += dt;
+
+        // Di chuyển mượt + hiệu ứng riêng từng loại đạn
+        Vector2 step = moveDir * (speed * dt);
+        if (visualStyle == BulletVisualStyle.RapidYellow)
+        {
+            // Súng Liên Thanh: giãn dài nhẹ theo đà bay + lượn sóng ngang siêu mượt
+            float sway = Mathf.Cos(age * 14f + visualPhase) * 1.15f * dt;
+            step += perpDir * sway;
+
+            float stretchX = Mathf.Lerp(0.85f, 1.22f, Mathf.Clamp01(age * 10f));
+            transform.localScale = new Vector3(baseScale.x * stretchX, baseScale.y * 0.96f, baseScale.z);
+        }
+        else if (visualStyle == BulletVisualStyle.CannonPlasma)
+        {
+            // Đại Bác Plasma: nhịp thở năng lượng phồng mượt + sáng lõi
+            float pulse = 1f + 0.14f * Mathf.Sin(age * 12f + visualPhase);
+            transform.localScale = new Vector3(baseScale.x * pulse, baseScale.y * pulse, baseScale.z);
+
+            if (cachedSr != null)
+            {
+                float glow = 0.5f + 0.5f * Mathf.Sin(age * 16f + visualPhase);
+                cachedSr.color = Color.Lerp(Color.white, new Color(0.75f, 1f, 0.95f, 1f), glow);
+            }
+        }
+
+        transform.position += (Vector3)step;
+
+        // Giãn nhịp check va chạm 0.03s giúp giảm 50% tải CPU khi Đại Bác xả kín 360 độ
+        collisionCheckTimer -= dt;
+        if (collisionCheckTimer <= 0f)
+        {
+            collisionCheckTimer = 0.03f;
+            CheckSwarmCollisions();
+            if (!gameObject.activeInHierarchy) return;
+        }
+
+        timer -= dt;
+        if (timer <= 0f)
+            gameObject.SetActive(false);
+    }
+
+    private void CheckSwarmCollisions()
+    {
+        int count = EnemySwarmManager.QueryEnemiesInRadius(transform.position, hitRadius, swarmQueryBuffer);
+        for (int i = 0; i < count; i++)
+        {
+            EnemyController enemy = swarmQueryBuffer[i];
+            if (enemy != null && !enemy.IsDead && enemy.gameObject.activeInHierarchy)
+            {
+                ApplyHitToEnemy(enemy);
+                if (!gameObject.activeInHierarchy) return;
+            }
+        }
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        if (!other.TryGetComponent(out EnemyController enemy))
+            enemy = other.GetComponentInParent<EnemyController>();
+
+        if (enemy != null && !enemy.IsDead)
+        {
+            ApplyHitToEnemy(enemy);
+        }
+    }
+
+    private void ApplyHitToEnemy(EnemyController enemy)
+    {
+        if (!hitTargets.Add(enemy)) return;
+
+        float bonus = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
+        enemy.TakeDamage(damage + bonus);
+
+        // Chặn tuyệt đối: đạn Liên Thanh / Đại Bác không xuyên qua Elite và Boss Cuối
+        if (enemy.IsEliteOrBoss)
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
+        if (remainingPierce > 0)
+        {
+            remainingPierce--;
+            damage *= 0.88f;
+        }
+        else
+        {
+            gameObject.SetActive(false);
+        }
+    }
+}
