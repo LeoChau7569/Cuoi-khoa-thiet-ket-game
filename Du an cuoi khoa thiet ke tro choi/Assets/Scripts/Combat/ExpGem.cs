@@ -21,7 +21,8 @@ public class ExpGem : MonoBehaviour
         if (playerTransform == null) return;
 
         int lv = LevelSystem.Instance != null ? LevelSystem.Instance.CurrentLevel : 1;
-        float effectiveMagnet = magnetRadius + Mathf.Min(3.5f, (lv - 1) * 0.25f);
+        float effectiveMagnet = (magnetRadius + Mathf.Min(3.5f, (lv - 1) * 0.25f))
+            * (PlayerStats.Instance != null ? PlayerStats.Instance.pickupRadiusMultiplier : 1f);
 
         float dist = Vector2.Distance(transform.position, playerTransform.position);
         if (dist <= effectiveMagnet)

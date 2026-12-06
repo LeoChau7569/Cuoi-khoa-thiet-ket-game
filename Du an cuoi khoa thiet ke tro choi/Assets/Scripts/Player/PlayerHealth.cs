@@ -60,6 +60,23 @@ public class PlayerHealth : MonoBehaviour
         UpdateHealthUI();
     }
 
+    /// <summary>Hồi máu không phát âm thanh (dùng cho hồi phục theo thời gian).</summary>
+    public void HealSilent(float amount)
+    {
+        if (amount <= 0f || hasEndedRun || currentHp <= 0f) return;
+        currentHp = Mathf.Min(maxHp, currentHp + amount);
+        UpdateHealthUI();
+    }
+
+    /// <summary>Giảm Máu tối đa (thẻ Pháo Thủy Tinh). Không bao giờ thấp hơn minMaxHp.</summary>
+    public void ReduceMaxHp(float amount, float minMaxHp = 40f)
+    {
+        if (amount <= 0f) return;
+        maxHp = Mathf.Max(minMaxHp, maxHp - amount);
+        currentHp = Mathf.Min(currentHp, maxHp);
+        UpdateHealthUI();
+    }
+
     public void AddMaxHp(float amount, bool healAddedAmount = true)
     {
         if (amount <= 0f) return;
@@ -75,6 +92,7 @@ public class PlayerHealth : MonoBehaviour
     {
         if (invulnerableTimer > 0f || hasEndedRun) return;
 
+        if (PlayerStats.Instance != null) amount *= PlayerStats.Instance.damageTakenMultiplier;
         currentHp -= amount;
         AudioManager.Instance?.PlayPlayerHurt();
         invulnerableTimer = 0.3f;

@@ -285,22 +285,15 @@ public class ChestSystem : MonoBehaviour
             ArcanaCardConfig droppedCard = PickArcanaFromDeck();
             if (droppedCard != null)
             {
+                bool firstTimeUnlock = !PlayerProgressStore.IsArcanaUnlocked(droppedCard.arcanaId);
                 PlayerProgressStore.UnlockArcanaById(droppedCard.arcanaId);
 
-                bool alreadyHoldingArcana = WeaponManager.Instance != null &&
-                                            WeaponManager.Instance.activeArcanas != null &&
-                                            WeaponManager.Instance.activeArcanas.Count > 0;
+                // Arcana từ rương LUÔN có hiệu lực ngay trong màn này (cộng dồn tầng)
+                PlayerProgressStore.ApplySingleArcanaEffectToPlayer(droppedCard);
 
-                string arcanaLabel;
-                if (!alreadyHoldingArcana)
-                {
-                    PlayerProgressStore.ApplySingleArcanaEffectToPlayer(droppedCard);
-                    arcanaLabel = $"ARCANA MỞ KHÓA & TRANG BỊ: {droppedCard.title}";
-                }
-                else
-                {
-                    arcanaLabel = $"MỞ KHÓA THẺ MỚI: {droppedCard.title} (Lưu vào kho)";
-                }
+                string arcanaLabel = firstTimeUnlock
+                    ? $"ARCANA MỞ KHÓA & TRANG BỊ: {droppedCard.title}"
+                    : $"ARCANA TRANG BỊ: {droppedCard.title}";
 
                 finalRewards.Add(new ChestReward
                 {
@@ -342,17 +335,41 @@ public class ChestSystem : MonoBehaviour
 
     private ArcanaCardConfig PickArcanaFromDeck()
     {
-        List<ArcanaCardConfig> lockedCards = new List<ArcanaCardConfig>();
+        // Ưu tiên thẻ chưa mở khóa; nếu đã mở hết thì lấy thẻ bất kỳ còn chưa đạt tối đa tầng trong màn này
+        List<ArcanaCardConfig> locked = new List<ArcanaCardConfig>();
+        List<ArcanaCardConfig> usable = new List<ArcanaCardConfig>();
         for (int i = 0; i < arcanaDeck.Count; i++)
         {
-            if (arcanaDeck[i] != null && !PlayerProgressStore.IsArcanaUnlocked(arcanaDeck[i].arcanaId))
-                lockedCards.Add(arcanaDeck[i]);
+            ArcanaCardConfig card = arcanaDeck[i];
+            if (card == null || IsArcanaStackMaxed(card)) continue;
+            usable.Add(card);
+            if (!PlayerProgressStore.IsArcanaUnlocked(card.arcanaId)) locked.Add(card);
         }
 
-        if (lockedCards.Count > 0)
-            return lockedCards[Random.Range(0, lockedCards.Count)];
+        List<ArcanaCardConfig> pool = locked.Count > 0 ? locked : usable;
+        return pool.Count > 0 ? pool[Random.Range(0, pool.Count)] : null;
+    }
 
-        return null;
+    private bool IsArcanaStackMaxed(ArcanaCardConfig card)
+    {
+        if (WeaponManager.Instance == null) return false;
+
+        ArcanaEffectType type;
+        if (card.arcanaDataAsset != null)
+        {
+            type = card.arcanaDataAsset.effectType;
+        }
+        else
+        {
+            switch (PlayerProgressStore.NormalizeArcanaId($"{card.arcanaId} {card.title}"))
+            {
+                case "HuyetKhe": type = ArcanaEffectType.VampirismCrit; break;
+                case "ThanToc": type = ArcanaEffectType.SwiftFoot; break;
+                case "LienXa": type = ArcanaEffectType.RapidFire; break;
+                default: type = ArcanaEffectType.DoubleProjectile; break;
+            }
+        }
+        return WeaponManager.Instance.GetArcanaStackCount(type) >= WeaponManager.Instance.MaxArcanaStacks;
     }
 
     private ChestReward RollWeightedReward()

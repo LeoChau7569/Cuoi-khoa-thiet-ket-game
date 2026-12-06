@@ -28,7 +28,12 @@ public class LevelSystem : MonoBehaviour
     [Header("Available Pool")]
     [SerializeField] private List<WeaponData> availableWeapons;
     [SerializeField] private List<PassiveData> availablePassives;
+    [Tooltip("KHÔNG CÒN DÙNG: Arcana chỉ có từ Rương hoặc thẻ trang bị đầu màn, không xuất hiện khi lên cấp nữa.")]
     [SerializeField] private List<ArcanaData> availableArcanas;
+
+    [Header("Vũ khí đặc biệt (Khiên xoay, Boomerang, Sét lan, Hào quang, Thiên thạch)")]
+    [Tooltip("Kéo các asset SpecialWeaponData vào đây. Cần có SpecialWeaponManager trong scene.")]
+    [SerializeField] private List<SpecialWeaponData> availableSpecialWeapons = new List<SpecialWeaponData>();
 
     [Header("Ảnh cho Thẻ Thưởng Cơ Bản (Kéo thả Sprite vào đây)")]
     [SerializeField] private Sprite bonusDamageIcon;
@@ -256,28 +261,37 @@ public class LevelSystem : MonoBehaviour
             }
         }
 
-        if (availableArcanas != null)
+        // Arcana KHÔNG xuất hiện ở đây nữa (chỉ từ Rương / trang bị đầu màn).
+        // Thay vào đó: Vũ khí đặc biệt (khiên xoay, boomerang, sét...)
+        int specialStart = allChoices.Count;
+        List<int> comboIndices = new List<int>();
+        SpecialWeaponManager specialMgr = SpecialWeaponManager.Instance;
+        if (specialMgr != null && availableSpecialWeapons != null)
         {
-            for (int i = 0; i < availableArcanas.Count; i++)
+            for (int i = 0; i < availableSpecialWeapons.Count; i++)
             {
-                var a = availableArcanas[i];
-                if (IsArcanaMaxedOut(a)) continue;
+                SpecialWeaponData sw = availableSpecialWeapons[i];
+                if (sw == null || !specialMgr.CanOffer(sw)) continue;
 
-                bool isBasic = WeaponManager.IsBasicStatCard(a);
-                int nextStack = WeaponManager.Instance.GetArcanaStackCount(a.effectType) + 1;
-                Sprite arcIcon = ResolveArcanaSprite(a);
+                int curLv = specialMgr.GetLevel(sw);
+                int nextLv = curLv + 1;
+                bool isNew = curLv == 0;
+                bool combo = isNew && specialMgr.WouldCreateSynergy(sw);
+                SpecialWeaponData captured = sw;
 
                 allChoices.Add(new UpgradeOption
                 {
-                    categoryTag = isBasic ? "CƠ BẢN" : "THẺ ARCANA",
-                    title = isBasic ? a.arcanaName : $"{a.arcanaName} (Tầng {nextStack}/{maxArcanaStacks})",
-                    fullLabel = isBasic ? $"[Cơ Bản] {a.arcanaName}" : $"[Arcana] {a.arcanaName} (Tầng {nextStack})",
-                    icon = arcIcon,
-                    rarity = isBasic ? PixelArtUITheme.ItemRarityTier.CommonWhite : PixelArtUITheme.ItemRarityTier.LegendaryGold,
-                    action = () => WeaponManager.Instance.AddArcana(a)
+                    categoryTag = isNew ? (combo ? "VŨ KHÍ ĐẶC BIỆT • COMBO!" : "VŨ KHÍ ĐẶC BIỆT") : "NÂNG CẤP ĐẶC BIỆT",
+                    title = $"{sw.weaponName} (Lv.{nextLv}/{sw.maxLevel})",
+                    fullLabel = $"[Đặc Biệt] {sw.weaponName} (Lv.{nextLv})",
+                    icon = sw.icon,
+                    rarity = isNew ? PixelArtUITheme.ItemRarityTier.LegendaryGold : PixelArtUITheme.ItemRarityTier.RareBlue,
+                    action = () => specialMgr.AddOrUpgrade(captured)
                 });
+                if (combo) comboIndices.Add(allChoices.Count - 1);
             }
         }
+        int specialCount = allChoices.Count - specialStart;
 
         allChoices.Add(new UpgradeOption
         {
@@ -315,6 +329,59 @@ public class LevelSystem : MonoBehaviour
             rarity = PixelArtUITheme.ItemRarityTier.CommonWhite,
             action = () => { if (PlayerHealth.Instance != null) PlayerHealth.Instance.Heal(45f); }
         });
+
+        // ── THẺ CHỈ SỐ MỞ RỘNG (đánh đổi / nguyên tố / sinh tồn...) - xem StatCardLibrary ──
+        int statStart = allChoices.Count;
+        List<StatCard> statOffers = StatCardLibrary.RollOffers(5);
+        for (int i = 0; i < statOffers.Count; i++)
+        {
+            StatCard card = statOffers[i];
+            Sprite statIcon = card.icon == StatCardIcon.Damage ? bonusDamageIcon
+                            : (card.icon == StatCardIcon.FireRate ? bonusFireRateIcon : bonusHealIcon);
+            allChoices.Add(new UpgradeOption
+            {
+                categoryTag = card.tag,
+                title = card.title,
+                fullLabel = $"[{card.tag}] {card.title}",
+                icon = statIcon,
+                rarity = card.rarity,
+                action = card.Apply
+            });
+        }
+        int statCount = allChoices.Count - statStart;
+
+        // Luôn giữ 1 thẻ chỉ số mở rộng trong danh sách để người chơi thấy chúng
+        UpgradeOption guaranteedStat = default;
+        bool hasGuaranteedStat = false;
+        if (statCount > 0)
+        {
+            int sp = statStart + Random.Range(0, statCount);
+            guaranteedStat = allChoices[sp];
+            allChoices.RemoveAt(sp);
+            hasGuaranteedStat = true;
+        }
+
+        // Trộn ngẫu nhiên các thẻ, nhưng luôn giữ 1 thẻ Vũ Khí Đặc Biệt (nếu có) ở đầu danh sách
+        UpgradeOption guaranteedSpecial = default;
+        bool hasGuaranteedSpecial = false;
+        if (specialCount > 0)
+        {
+            int pick = (comboIndices.Count > 0 && Random.value < 0.6f)
+                ? comboIndices[Random.Range(0, comboIndices.Count)]
+                : specialStart + Random.Range(0, specialCount);
+            guaranteedSpecial = allChoices[pick];
+            allChoices.RemoveAt(pick);
+            hasGuaranteedSpecial = true;
+        }
+        for (int i = allChoices.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            UpgradeOption tmp = allChoices[i];
+            allChoices[i] = allChoices[j];
+            allChoices[j] = tmp;
+        }
+        if (hasGuaranteedStat) allChoices.Insert(0, guaranteedStat);
+        if (hasGuaranteedSpecial) allChoices.Insert(0, guaranteedSpecial);
 
         int displayCount = Mathf.Min(allChoices.Count, Mathf.Clamp(maxDisplayedCards, 3, 6));
         EnsureGridContainerAndButtons(displayCount);

@@ -64,6 +64,7 @@ public class WeaponManager : MonoBehaviour
     private float lastVampirismHealTime = -10f;
 
     private void Awake() => Instance = this;
+    public int MaxArcanaStacks => maxArcanaStacks;
 
     private void Start()
     {
@@ -177,17 +178,22 @@ public class WeaponManager : MonoBehaviour
         int doubleStacks = Mathf.Min(maxArcanaStacks, GetArcanaStackCount(ArcanaEffectType.DoubleProjectile));
 
         int mult = 1 << doubleStacks;
-        int count = Mathf.Min(maxProjectileCount, baseCount * mult);
+        PlayerStats stats = PlayerStats.Instance;
+        int extraShots = stats != null ? stats.extraProjectiles : 0;
+        int count = Mathf.Min(maxProjectileCount, baseCount * mult + extraShots);
 
         int vampStacks = GetArcanaStackCount(ArcanaEffectType.VampirismCrit);
         float critChance = Mathf.Min(maxVampirismCritChance, vampStacks * vampirismCritChancePerStack);
+        if (stats != null) critChance = Mathf.Min(0.75f, critChance + stats.critChance);
         bool isCritShot = critChance > 0f && Random.value < critChance;
 
         float bonusDmg = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
+        float critMult = vampirismCritDamageMultiplier + (stats != null ? stats.critDamageMultiplier - 1.75f : 0f);
+        float statMult = stats != null ? stats.damageMultiplier * stats.projectileDamageMultiplier : 1f;
         float finalDamage = ((weapon.data.baseDamage + bonusDmg) * (1f + (weapon.currentLevel - 1) * damagePerLevelRatio))
-            * (isCritShot ? vampirismCritDamageMultiplier : 1f);
+            * (isCritShot ? critMult : 1f) * statMult;
 
-        int pierceCount = GetWeaponPierceCount(weapon.data);
+        int pierceCount = GetWeaponPierceCount(weapon.data) + (stats != null ? stats.pierceBonus : 0);
 
         bool isBurst = UsesBurstFire(weapon.data);
         bool isHeavyEvolved = weapon.data.requiredPassive == null && weapon.data.evolvedWeaponResult == null;

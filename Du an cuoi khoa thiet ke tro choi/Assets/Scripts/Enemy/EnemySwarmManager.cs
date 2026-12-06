@@ -16,6 +16,16 @@ public class EnemySwarmManager : MonoBehaviour
     private static readonly Dictionary<int, List<EnemyController>> spatialGrid = new Dictionary<int, List<EnemyController>>(512);
     private static readonly Stack<List<EnemyController>> listPool = new Stack<List<EnemyController>>(512);
 
+    [Header("Tách quái (Separation) - chống chồng thành 1 cục")]
+    [SerializeField] private float separationStrength = 8f;
+    [Tooltip("Hệ số cho khoảng cách tối thiểu giữa 2 quái (nhân tổng HitRadius). Càng lớn quái càng thưa.")]
+    [SerializeField] private float separationSpacing = 0.8f;
+    [Tooltip("Tối đa số hàng xóm xét cho mỗi quái (giới hạn chi phí khi quái rất đông)")]
+    [SerializeField] private int maxNeighborChecks = 10;
+    [Tooltip("Mỗi frame chỉ xử lý 1/N số quái (2 = một nửa). Tăng lên nếu tụt FPS.")]
+    [SerializeField] private int separationFrameStagger = 2;
+    private int separationFrame;
+
     private Transform playerTransform;
     private Vector3 lastPlayerPos;
     public static Vector2 PlayerVelocity { get; private set; }
@@ -162,6 +172,66 @@ public class EnemySwarmManager : MonoBehaviour
                 spatialGrid[key] = cellList;
             }
             cellList.Add(e);
+        }
+
+        ApplySeparation(dt);
+    }
+
+    private void ApplySeparation(float dt)
+    {
+        int stagger = Mathf.Max(1, separationFrameStagger);
+        separationFrame++;
+        float step = Mathf.Min(1f, separationStrength * dt * stagger);
+
+        for (int i = separationFrame % stagger; i < ActiveEnemies.Count; i += stagger)
+        {
+            EnemyController a = ActiveEnemies[i];
+            if (a == null || a.IsDead || a.IsEliteOrBoss) continue; // Elite/Boss to, không bị đẩy
+
+            Vector2 pa = a.transform.position;
+            int cx = Mathf.FloorToInt(pa.x / CellSize);
+            int cy = Mathf.FloorToInt(pa.y / CellSize);
+
+            Vector2 push = Vector2.zero;
+            int checks = 0;
+            bool full = false;
+
+            for (int dx = -1; dx <= 1 && !full; dx++)
+            {
+                for (int dy = -1; dy <= 1 && !full; dy++)
+                {
+                    int key = ((cx + dx) * 73856093) ^ ((cy + dy) * 19349663);
+                    if (!spatialGrid.TryGetValue(key, out var list)) continue;
+
+                    for (int j = 0; j < list.Count; j++)
+                    {
+                        EnemyController b = list[j];
+                        if (b == null || b == a || b.IsDead) continue;
+
+                        Vector2 d = pa - (Vector2)b.transform.position;
+                        float minDist = (a.HitRadius + b.HitRadius) * separationSpacing;
+                        float sq = d.sqrMagnitude;
+                        if (sq >= minDist * minDist) continue;
+
+                        float dist = Mathf.Sqrt(sq);
+                        Vector2 dir;
+                        if (dist > 0.0001f)
+                            dir = d / dist;
+                        else
+                        {
+                            // 2 quái trùng đúng 1 điểm: chọn hướng cố định theo index để chúng tách ra
+                            float ang = a.SwarmIndex * 2.399f;
+                            dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                        }
+
+                        push += dir * (minDist - dist);
+                        if (++checks >= maxNeighborChecks) { full = true; break; }
+                    }
+                }
+            }
+
+            if (push.sqrMagnitude > 0f)
+                a.ApplySeparationOffset(push * step);
         }
     }
 

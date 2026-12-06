@@ -82,6 +82,12 @@ public class EnemyController : MonoBehaviour
     private Collider2D cachedCollider;
     private Collider2D playerCollider;
 
+    // ── Hiệu ứng trạng thái do Vũ Khí Đặc Biệt gây ra (chậm / cháy / nhiễm điện) ──
+    private float chillUntil, chillSlow;
+    private float burnUntil, burnDps, burnTick;
+    private float shockUntil;
+    private bool statusTinted;
+
     private int animHashIdle;
     private int animHashMove;
     private int animHashSkill;
@@ -180,6 +186,7 @@ public class EnemyController : MonoBehaviour
         isBusyCasting = false;
         isCharging = false;
         contactDamageCooldown = 0f;
+        ClearAllStatuses();
         skillCooldownTimer = 1.4f;
         skillRotationIndex = 0;
         accumulatedPopupDamage = 0f;
@@ -773,6 +780,9 @@ public class EnemyController : MonoBehaviour
         if (isDead) return;
         playerTransform = playerTf;
 
+        TickStatuses(dt);
+        if (isDead) return;
+
         Vector2 myPos = transform.position;
         Vector2 toPlayer = playerPos - myPos;
         float distSq = toPlayer.sqrMagnitude;
@@ -831,7 +841,7 @@ public class EnemyController : MonoBehaviour
                 seekDir = new Vector2(seekDir.x * cos - seekDir.y * sin, seekDir.x * sin + seekDir.y * cos);
             }
 
-            Vector2 finalMove = seekDir * currentMoveSpeed;
+            Vector2 finalMove = seekDir * (currentMoveSpeed * StatusSpeedMultiplier);
             if (spriteRenderer != null && Mathf.Abs(finalMove.x) > 0.05f)
                 spriteRenderer.flipX = finalMove.x < 0f;
 
@@ -1294,6 +1304,75 @@ public class EnemyController : MonoBehaviour
         transform.position = ClampPosToMap(nextPos);
     }
 
+    // ═════════ TRẠNG THÁI (dùng bởi SpecialWeaponManager) ═════════
+    public bool IsChilled => Time.time < chillUntil;
+    public bool IsBurning => Time.time < burnUntil;
+    public bool IsShocked => Time.time < shockUntil;
+
+    /// <summary>Hệ số tốc độ do bị làm chậm (chỉ áp dụng cho quái thường).</summary>
+    public float StatusSpeedMultiplier => IsChilled ? 1f - chillSlow : 1f;
+
+    public void ApplyChill(float slow, float duration)
+    {
+        if (isDead) return;
+        chillSlow = Mathf.Clamp(slow, 0f, 0.8f);
+        chillUntil = Mathf.Max(chillUntil, Time.time + duration);
+    }
+
+    public void ApplyBurn(float dps, float duration)
+    {
+        if (isDead) return;
+        burnDps = Mathf.Max(IsBurning ? burnDps : 0f, dps);
+        burnUntil = Mathf.Max(burnUntil, Time.time + duration);
+    }
+
+    public void ApplyShock(float duration)
+    {
+        if (isDead) return;
+        shockUntil = Mathf.Max(shockUntil, Time.time + duration);
+    }
+
+    public void ClearChill() { chillUntil = 0f; }
+    public void ClearBurn() { burnUntil = 0f; }
+    public void ClearShock() { shockUntil = 0f; }
+
+    private void ClearAllStatuses()
+    {
+        chillUntil = 0f; burnUntil = 0f; shockUntil = 0f;
+        burnTick = 0f; statusTinted = false;
+    }
+
+    private void TickStatuses(float dt)
+    {
+        bool chilled = IsChilled, burning = IsBurning, shocked = IsShocked;
+
+        if (burning)
+        {
+            burnTick -= dt;
+            if (burnTick <= 0f)
+            {
+                burnTick = 0.5f;
+                TakeDamage(burnDps * 0.5f);
+                if (isDead) return;
+            }
+        }
+
+        if ((chilled || burning || shocked) && spriteRenderer != null && !isCharging && !isBusyCasting)
+        {
+            Color tint = burning ? new Color(1f, 0.45f, 0.2f, 1f)
+                       : shocked ? new Color(0.75f, 0.55f, 1f, 1f)
+                       : new Color(0.55f, 0.85f, 1f, 1f);
+            spriteRenderer.color = Color.Lerp(baseTintColor, tint, 0.55f);
+            statusTinted = true;
+        }
+        else if (statusTinted)
+        {
+            statusTinted = false;
+            if (spriteRenderer != null && !isCharging && !isBusyCasting)
+                spriteRenderer.color = baseTintColor;
+        }
+    }
+
     /// <summary>Đẩy nhẹ quái để không chồng lên nhau (do EnemySwarmManager gọi).</summary>
     public void ApplySeparationOffset(Vector2 delta)
     {
@@ -1345,6 +1424,8 @@ public class EnemyController : MonoBehaviour
     public void TakeDamage(float amount)
     {
         if (isDead) return;
+
+        if (IsShocked) amount *= 1f + (PlayerStats.Instance != null ? PlayerStats.Instance.shockBonus : 0.2f); // Nhiễm điện: nhận thêm sát thương
 
         if (isBossEnemy && ActiveEliteCount > 0)
             amount *= 0.65f;
