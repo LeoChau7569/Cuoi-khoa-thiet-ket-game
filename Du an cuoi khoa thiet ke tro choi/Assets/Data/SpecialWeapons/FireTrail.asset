@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90c65bd2c28bbba44bf458dc827a007f, type: 3}
+  m_Name: FireTrail
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialWeaponData
+  weaponName: "V\u1EC7t L\u1EEDa"
+  description: "\u0110\u1EC3 l\u1EA1i v\u1EC7t l\u1EEDa ch\xE1y ph\xEDa sau l\u01B0ng
+    khi di chuy\u1EC3n."
+  icon: {fileID: 0}
+  kind: 9
+  maxLevel: 5
+  color: {r: 1, g: 0.45, b: 0.1, a: 1}
+  visualPrefab: {fileID: 0}
+  baseDamage: 6
+  baseCooldown: 0.25
+  baseRadius: 0.9
+  baseCount: 1
+  baseSpeed: 180
+  damagePerLevel: 0.25
+  radiusPerLevel: 0.08
+  countEveryNLevels: 0
+  cooldownReductionPerLevel: 0

@@ -557,6 +557,7 @@ public class BossHellController : MonoBehaviour
         if (PlayerHealth.Instance == null) return;
         float dmg = Mathf.Max(18f, GetPlayerMaxHpSafe() * percent);
         PlayerHealth.Instance.TakeDamage(dmg);
+        TopDownPlayerBridge.NotifyPlayerHit(transform);
     }
 
     private static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b)
@@ -571,6 +572,8 @@ public class BossHellController : MonoBehaviour
     private static Sprite GetCircleSprite()
     {
         if (cachedCircleSprite != null) return cachedCircleSprite;
+        Sprite ph = Resources.Load<Sprite>("Placeholders/ph_circle");
+        if (ph != null) { cachedCircleSprite = ph; return ph; }
         int size = 64;
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         float r = size * 0.5f;
@@ -633,7 +636,10 @@ public class BossHellOrbProjectile : MonoBehaviour
         if (player != null && Vector2.Distance(transform.position, player.position) <= hitRadius)
         {
             if (PlayerHealth.Instance != null)
+            {
                 PlayerHealth.Instance.TakeDamage(Mathf.Max(15f, BossHellController.GetPlayerMaxHpSafe() * 0.25f));
+                TopDownPlayerBridge.NotifyPlayerHit(transform);
+            }
             Destroy(gameObject);
         }
     }

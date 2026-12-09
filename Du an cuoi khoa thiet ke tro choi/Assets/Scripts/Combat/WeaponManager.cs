@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using TopDownCharacter2D.Attacks.Range;
 using UnityEngine;
 using MyPooler;
 
@@ -88,26 +89,81 @@ public class WeaponManager : MonoBehaviour
             if (weapon.cooldownTimer > 0f)
                 weapon.cooldownTimer -= Time.deltaTime;
 
-            if (weapon.cooldownTimer <= 0f && nearestEnemy != null && nearestEnemy.gameObject.activeInHierarchy)
+            if (weapon.cooldownTimer > 0f) continue;
+
+            float levelCooldownMult = Mathf.Max(minCooldownMultiplier, 1f - (weapon.currentLevel - 1) * cooldownReductionPerLevel);
+
+            // ── Vũ khí CẬN CHIẾN (MeleeAttackConfig + TopDownMelee) ──
+            if (weapon.data.IsMelee)
             {
-                if (UsesBurstFire(weapon.data))
-                {
-                    StartCoroutine(FireBurstRoutine(weapon, nearestEnemy, speedMult));
-                }
-                else
-                {
-                    FireSingleVolley(weapon, nearestEnemy);
-                    float levelCooldownMult = Mathf.Max(minCooldownMultiplier, 1f - (weapon.currentLevel - 1) * cooldownReductionPerLevel);
-                    weapon.cooldownTimer = Mathf.Max(0.08f, (weapon.data.baseCooldown * levelCooldownMult) / speedMult);
-                }
+                TryMeleeSwing(weapon, speedMult, levelCooldownMult);
+                continue;
+            }
+
+            // ── Vũ khí bắn đạn: mỗi vũ khí có thể có tầm tự động bắn riêng ──
+            Transform target = nearestEnemy;
+            float range = weapon.data.autoFireRange;
+            if (range > 0f && !Mathf.Approximately(range, detectRadius))
+                target = FindNearestEnemy(range);
+
+            bool hasTarget = target != null && target.gameObject.activeInHierarchy;
+
+            if (UsesBurstFire(weapon.data))
+            {
+                if (hasTarget)
+                    StartCoroutine(FireBurstRoutine(weapon, target, speedMult));
+            }
+            else if (hasTarget)
+            {
+                FireSingleVolley(weapon, target);
+                weapon.cooldownTimer = Mathf.Max(0.08f, (weapon.data.BaseCooldown * levelCooldownMult) / speedMult);
+            }
+            else if (!weapon.data.onlyFireWhenEnemyInRange)
+            {
+                // Không có quái nhưng vẫn bắn theo hướng ngắm hiện tại (giống TopDownShooting khi tắt onlyFireWhenEnemyInRange)
+                Vector2 aim = PlayerWeaponVisuals.Instance != null ? PlayerWeaponVisuals.Instance.AimDirection : Vector2.right;
+                FireSingleVolley(weapon, null, aim);
+                weapon.cooldownTimer = Mathf.Max(0.08f, (weapon.data.BaseCooldown * levelCooldownMult) / speedMult);
             }
         }
+    }
+
+    /// <summary>Vung vũ khí cận chiến qua TopDownMelee: chỉ vung khi có quái trong tầm.</summary>
+    private void TryMeleeSwing(ActiveWeapon weapon, float speedMult, float levelCooldownMult)
+    {
+        WeaponData d = weapon.data;
+        float range = d.autoFireRange > 0f ? d.autoFireRange : 2.6f;
+
+        Transform target = EnemySwarmManager.FindNearestEnemyFast(transform.position, range);
+        if (target == null) return;
+
+        Vector2 dir = (Vector2)target.position - (Vector2)transform.position;
+        float dmg = TopDownPlayerBridge.ScaleDamage(d.BaseDamage * (1f + (weapon.currentLevel - 1) * damagePerLevelRatio));
+
+        if (TopDownPlayerBridge.Swing(d.meleeConfig, dir, dmg))
+            weapon.cooldownTimer = Mathf.Max(0.08f, (d.BaseCooldown * levelCooldownMult) / speedMult);
+        else
+            weapon.cooldownTimer = 0.25f; // Player chưa có TopDownMelee: thử lại sau
+    }
+
+    private Rigidbody2D playerRb;
+
+    private void ApplyRecoil(Vector2 aimDir, float sizeFactor, float strength)
+    {
+        if (playerRb == null)
+        {
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p != null) p.TryGetComponent(out playerRb);
+        }
+        if (playerRb == null) return;
+
+        playerRb.AddForce(-(aimDir * (sizeFactor * strength * 100f)), ForceMode2D.Impulse);
     }
 
     private bool UsesBurstFire(WeaponData data)
     {
         if (data == null) return false;
-        return data.baseProjectileCount >= 3 && data.requiredArcana != null;
+        return data.BaseProjectileCount >= 3 && data.requiredArcana != null;
     }
 
     private IEnumerator FireBurstRoutine(ActiveWeapon weapon, Transform initialTarget, float speedMult)
@@ -134,7 +190,7 @@ public class WeaponManager : MonoBehaviour
         }
 
         float levelCooldownMult = Mathf.Max(minCooldownMultiplier, 1f - (weapon.currentLevel - 1) * cooldownReductionPerLevel);
-        weapon.cooldownTimer = Mathf.Max(0.12f, (weapon.data.baseCooldown * 0.52f * levelCooldownMult) / speedMult);
+        weapon.cooldownTimer = Mathf.Max(0.12f, (weapon.data.BaseCooldown * 0.52f * levelCooldownMult) / speedMult);
         weapon.isBursting = false;
     }
 
@@ -158,10 +214,11 @@ public class WeaponManager : MonoBehaviour
         return true;
     }
 
-    private void FireSingleVolley(ActiveWeapon weapon, Transform target)
+    private void FireSingleVolley(ActiveWeapon weapon, Transform target, Vector2? aimOverride = null)
     {
-        if (Time.timeScale <= 0f || target == null || !target.gameObject.activeInHierarchy || weapon == null || weapon.data == null)
-            return;
+        if (Time.timeScale <= 0f || weapon == null || weapon.data == null) return;
+        if (target == null && aimOverride == null) return;
+        if (target != null && !target.gameObject.activeInHierarchy) return;
 
         if (ObjectPooler.Instance == null || string.IsNullOrEmpty(weapon.data.bulletPoolTag))
             return;
@@ -170,11 +227,11 @@ public class WeaponManager : MonoBehaviour
             ? PlayerWeaponVisuals.Instance.MuzzlePosition
             : transform.position;
 
-        Vector2 toTarget = (Vector2)target.position - (Vector2)originPos;
+        Vector2 toTarget = target != null ? (Vector2)target.position - (Vector2)originPos : aimOverride.Value;
         Vector2 baseDir = toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : Vector2.right;
 
         int bonusProjAtLv3 = weapon.currentLevel >= 3 ? 1 : 0;
-        int baseCount = Mathf.Max(1, weapon.data.baseProjectileCount + bonusProjAtLv3);
+        int baseCount = Mathf.Max(1, weapon.data.BaseProjectileCount + bonusProjAtLv3);
         int doubleStacks = Mathf.Min(maxArcanaStacks, GetArcanaStackCount(ArcanaEffectType.DoubleProjectile));
 
         int mult = 1 << doubleStacks;
@@ -190,7 +247,7 @@ public class WeaponManager : MonoBehaviour
         float bonusDmg = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
         float critMult = vampirismCritDamageMultiplier + (stats != null ? stats.critDamageMultiplier - 1.75f : 0f);
         float statMult = stats != null ? stats.damageMultiplier * stats.projectileDamageMultiplier : 1f;
-        float finalDamage = ((weapon.data.baseDamage + bonusDmg) * (1f + (weapon.currentLevel - 1) * damagePerLevelRatio))
+        float finalDamage = ((weapon.data.BaseDamage + bonusDmg) * (1f + (weapon.currentLevel - 1) * damagePerLevelRatio))
             * (isCritShot ? critMult : 1f) * statMult;
 
         int pierceCount = GetWeaponPierceCount(weapon.data) + (stats != null ? stats.pierceBonus : 0);
@@ -204,7 +261,9 @@ public class WeaponManager : MonoBehaviour
         Vector2 perpendicular = new Vector2(-baseDir.y, baseDir.x);
         bool focusFire = ShouldFocusBeamsOnTarget(target);
 
-        float dataSpread = weapon.data.spreadAngle > 0f ? weapon.data.spreadAngle : 10f;
+        float dataSpread = weapon.data.SpreadAngle > 0f ? weapon.data.SpreadAngle : 10f;
+        float randomSpread = weapon.data.RandomSpread;
+        RangedAttackConfig cfg = weapon.data.rangedConfig;
         float totalSpreadAngle = focusFire
             ? Mathf.Min(focusSpreadAngle, dataSpread * Mathf.Max(1, count - 1) * 0.22f)
             : Mathf.Min(maxSpreadAngle, dataSpread * Mathf.Max(0, count - 1));
@@ -224,6 +283,8 @@ public class WeaponManager : MonoBehaviour
         {
             float angleOffset = startAngleOffset + i * angleStep;
             Vector2 shotDir = (Quaternion.Euler(0f, 0f, angleOffset) * baseDir).normalized;
+            if (randomSpread > 0f)
+                shotDir = (Quaternion.Euler(0f, 0f, Random.Range(-randomSpread, randomSpread)) * shotDir).normalized;
 
             float forwardStagger = (i % 3) * 0.16f;
             Vector3 spawnPos = originPos
@@ -249,6 +310,9 @@ public class WeaponManager : MonoBehaviour
                 {
                     bullet.SetDirection(shotDir, finalDamage, style, phaseOffset: i * 0.65f);
                     bullet.SetPierce(pierceCount);
+
+                    if (cfg != null && weapon.data.applyConfigProjectileStats)
+                        bullet.ApplyConfigOverrides(cfg.speed, cfg.duration, cfg.size, cfg.projectileColor);
                 }
             }
         }
@@ -257,6 +321,9 @@ public class WeaponManager : MonoBehaviour
         {
             if (PlayerWeaponVisuals.Instance != null)
                 PlayerWeaponVisuals.Instance.OnWeaponFired(baseDir);
+
+            if (weapon.data.recoilOnAutoFire)
+                ApplyRecoil(baseDir, (cfg != null && weapon.data.recoilScalesWithSize) ? cfg.size : 1f, weapon.data.recoilStrength);
 
             int shootTier = isHeavyEvolved ? 2 : (isBurst ? 1 : 0);
             AudioManager.Instance?.PlayShoot(shootTier);
@@ -448,11 +515,13 @@ public class WeaponManager : MonoBehaviour
         return null;
     }
 
-    private Transform FindNearestEnemy()
+    private Transform FindNearestEnemy() => FindNearestEnemy(detectRadius);
+
+    private Transform FindNearestEnemy(float radius)
     {
         var list = EnemySwarmManager.ActiveEnemies;
         Transform nearest = null;
-        float minDistSq = detectRadius * detectRadius;
+        float minDistSq = radius * radius;
         Vector2 origin = transform.position;
 
         for (int i = 0; i < list.Count; i++)

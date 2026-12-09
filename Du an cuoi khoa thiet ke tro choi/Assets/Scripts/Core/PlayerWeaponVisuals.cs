@@ -29,6 +29,9 @@ public class PlayerWeaponVisuals : MonoBehaviour
     public Vector3 MuzzlePosition => muzzlePoint != null ? muzzlePoint.position : (playerTransform != null ? playerTransform.position : transform.position);
     public Vector2 AimDirection => currentAimDir;
 
+    private TopDownPlayerLink link;           // cầu nối TopDownCharacter2D (hướng chạy, LookEvent, đẩy lùi)
+    private bool usingExternalPivot;          // true = gắn súng vào ArmPivot của TopDownAimRotation
+
     private enum GunTier { Basic, MachineGun, InfinityCannon }
     private GunTier currentTier = GunTier.Basic;
 
@@ -66,13 +69,25 @@ public class PlayerWeaponVisuals : MonoBehaviour
         SpriteRenderer playerSr = playerTransform.GetComponentInChildren<SpriteRenderer>();
         if (playerSr != null) playerSr.sortingOrder = 14;
 
+        link = TopDownPlayerLink.GetOrAdd(playerTransform);
+        Transform adoptedPivot = link != null ? link.ArmPivot : null;
+
         Transform oldPivot = playerTransform.Find("Player_GunPivot");
         if (oldPivot != null) Destroy(oldPivot.gameObject);
 
-        GameObject pivotObj = new GameObject("Player_GunPivot");
-        pivotObj.transform.SetParent(playerTransform, false);
-        pivotObj.transform.localPosition = handOffset;
-        weaponPivot = pivotObj.transform;
+        if (adoptedPivot != null)
+        {
+            // Player có TopDownAimRotation + cánh tay: dùng chính trục cánh tay đó làm trục súng
+            weaponPivot = adoptedPivot;
+            usingExternalPivot = true;
+        }
+        else
+        {
+            GameObject pivotObj = new GameObject("Player_GunPivot");
+            pivotObj.transform.SetParent(playerTransform, false);
+            pivotObj.transform.localPosition = handOffset;
+            weaponPivot = pivotObj.transform;
+        }
 
         GameObject gunObj = new GameObject("HeldGun_Sprite");
         gunObj.transform.SetParent(weaponPivot, false);
@@ -149,20 +164,25 @@ public class PlayerWeaponVisuals : MonoBehaviour
         }
         else
         {
-            float h = Input.GetAxisRaw("Horizontal");
-            float v = Input.GetAxisRaw("Vertical");
-            if (Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f)
-                currentAimDir = new Vector2(h, v).normalized;
+            // Không có quái: quay theo hướng đang chạy (lấy từ TopDownCharacterController, không dùng Input cũ)
+            Vector2 mv = link != null ? link.MoveDirection : Vector2.zero;
+            if (mv.sqrMagnitude > 0.0001f)
+                currentAimDir = mv.normalized;
         }
 
         float angle = Mathf.Atan2(currentAimDir.y, currentAimDir.x) * Mathf.Rad2Deg;
-        weaponPivot.rotation = Quaternion.Euler(0f, 0f, angle);
+        // Phát hướng ngắm cho TopDownAimRotation / TopDownShooting / TopDownMelee (qua LookEvent)
+        if (link != null) link.PublishAim(currentAimDir);
+
+        // Nếu dùng trục cánh tay của TopDownAimRotation thì nó tự xoay, ta không xoay nữa
+        if (!usingExternalPivot) weaponPivot.rotation = Quaternion.Euler(0f, 0f, angle);
 
         bool facingLeft = currentAimDir.x < -0.05f;
         gunRenderer.flipY = facingLeft;
 
         float pScale = Mathf.Max(0.01f, Mathf.Abs(playerTransform.lossyScale.x));
-        weaponPivot.localPosition = new Vector2((facingLeft ? -handOffset.x : handOffset.x) / pScale, handOffset.y / pScale);
+        if (!usingExternalPivot)
+            weaponPivot.localPosition = new Vector2((facingLeft ? -handOffset.x : handOffset.x) / pScale, handOffset.y / pScale);
 
         recoilOffset = Mathf.Lerp(recoilOffset, 0f, Time.deltaTime * 22f);
         float gunLocalX = (0.08f - recoilOffset) / pScale;

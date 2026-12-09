@@ -23,7 +23,30 @@ public class ArcanaCardConfig
 
 public static class PlayerProgressStore
 {
-    public static readonly int[] RunDurationMilestones = { 3, 6, 9, 12, 15, 18, 21, 24, 27, 30 };
+    /// <summary>3 chế độ: Dễ 5 phút / Thường 10 phút (mặc định) / Khó 15 phút.</summary>
+    public static readonly int[] RunDurationMilestones = { 5, 10, 15 };
+    public static readonly string[] RunModeNames = { "DỄ", "THƯỜNG", "KHÓ" };
+    public static readonly string[] RunModeBlurbs =
+    {
+        "Ván ngắn, quái thưa. Hợp để làm quen tay.",
+        "Vừa sức, không quá gấp. Cứ vào là chơi được.",
+        "Ván dài, quái đông và hung hăng hơn."
+    };
+
+    /// <summary>Chỉ số chế độ hiện tại: 0 = Dễ, 1 = Thường, 2 = Khó.</summary>
+    public static int RunModeIndex
+    {
+        get
+        {
+            int m = SelectedRunDurationMinutes;
+            return m <= 5 ? 0 : (m <= 10 ? 1 : 2);
+        }
+    }
+
+    /// <summary>Nhân khoảng cách giữa các đợt quái (lớn = quái ra thưa hơn).</summary>
+    public static float SpawnIntervalMultiplier => RunModeIndex == 0 ? 1.25f : (RunModeIndex == 2 ? 0.85f : 1f);
+    /// <summary>Nhân giới hạn số quái cùng lúc.</summary>
+    public static float EnemyCapMultiplier => RunModeIndex == 0 ? 0.85f : (RunModeIndex == 2 ? 1.12f : 1f);
 
     private const string GoldKey = "S2D_Gold";
     private const string HasSaveKey = "S2D_HasSave";
@@ -88,10 +111,14 @@ public static class PlayerProgressStore
 
     public static int SelectedRunDurationMinutes
     {
-        get => PlayerPrefs.GetInt(DurationMinKey, 15);
+        get
+        {
+            int stored = PlayerPrefs.GetInt(DurationMinKey, 10);
+            return stored <= 7 ? 5 : (stored <= 12 ? 10 : 15);   // dữ liệu cũ (3..30 phút) tự quy về 3 chế độ
+        }
         set
         {
-            PlayerPrefs.SetInt(DurationMinKey, Mathf.Clamp(value, 3, 30));
+            PlayerPrefs.SetInt(DurationMinKey, value <= 7 ? 5 : (value <= 12 ? 10 : 15));
             PlayerPrefs.SetInt(HasDurationKey, 1);
             MarkSaved();
         }
@@ -101,14 +128,14 @@ public static class PlayerProgressStore
 
     public static int SelectedMapIndex
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(MapKey, 0), 0, 4);
-        set { PlayerPrefs.SetInt(MapKey, Mathf.Clamp(value, 0, 4)); MarkSaved(); }
+        get => Mathf.Clamp(PlayerPrefs.GetInt(MapKey, 0), 0, 1);
+        set { PlayerPrefs.SetInt(MapKey, Mathf.Clamp(value, 0, 1)); MarkSaved(); }
     }
 
     public static int SelectedCharacterIndex
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(CharKey, 0), 0, 3);
-        set { PlayerPrefs.SetInt(CharKey, Mathf.Clamp(value, 0, 3)); MarkSaved(); }
+        get => Mathf.Clamp(PlayerPrefs.GetInt(CharKey, 0), 0, 1);
+        set { PlayerPrefs.SetInt(CharKey, Mathf.Clamp(value, 0, 1)); MarkSaved(); }
     }
 
     public static string EquippedArcanaId
@@ -305,6 +332,7 @@ public static class PlayerProgressStore
     {
         string norm = NormalizeArcanaId(arcanaId);
         if (string.IsNullOrEmpty(norm)) return false;
+        if (GameLibrary.DevUnlockAll) return true;
         List<string> unlocked = GetUnlockedArcanaIds();
         return unlocked.Contains(norm);
     }
@@ -367,6 +395,7 @@ public static class PlayerProgressStore
                 WeaponManager.Instance.AddArcana(arcana);
             }
         }
+        GameLibrary.SnapshotRunArcana();
     }
 
     public static void ApplySingleArcanaEffectToPlayer(ArcanaCardConfig card)
@@ -429,10 +458,11 @@ public static class PlayerProgressStore
 
     public static bool IsCharacterUnlocked(int charIndex)
     {
+        if (GameLibrary.DevUnlockAll && charIndex >= 0 && charIndex <= 1) return true;
         switch (charIndex)
         {
             case 0: return true;
-            case 1: return Lv15ReachCount >= Lv15ReachCountGoal;
+            case 1: return true; // bản 2 nhân vật: nhân vật 2 mở sẵn
             case 2: return TotalChestsOpened >= ChestOpenGoal;
             case 3: return BossesDefeated >= BossDefeatGoal;
             default: return false;

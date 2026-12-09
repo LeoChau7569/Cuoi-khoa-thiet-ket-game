@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public enum SpecialWeaponKind
 {
@@ -11,7 +11,18 @@ public enum SpecialWeaponKind
     Shuriken,        // Phi tiêu nảy từ quái này sang quái khác
     Mine,            // Rải mìn tại chỗ đứng, nổ khi quái đến gần
     Lance,           // Giáo xuyên thẳng một đường dài, trúng mọi quái trên đường
-    FireTrail        // Để lại vệt lửa cháy phía sau lưng khi di chuyển (nguyên tố Lửa)
+    FireTrail,       // Để lại vệt lửa cháy phía sau lưng khi di chuyển (nguyên tố Lửa)
+    Slash,           // Chém cận chiến theo hình quạt về phía quái gần nhất (thay cho TopDownMelee)
+
+    // ── Vũ khí CHỈ CÓ TRONG RƯƠNG (xem ChestWeapons.cs) ──
+    ChestChronoField,    // Vùng thời gian: làm chậm mạnh mọi quái quanh người + xung sát thương
+    ChestBloodBats,      // Dơi huyết: lao vào quái, hút máu cho người chơi
+    ChestDragonBreath,   // Hơi thở rồng: phun lửa hình nón về phía quái gần nhất
+    ChestStormCaller,    // Triệu sét: liên tục đánh sét xuống các quái ngẫu nhiên
+    ChestQuakeSlam,      // Địa chấn: đập xuống đám đông, hất tung và làm choáng
+    ChestBlackHole,      // Hố đen: hút quái vào tâm rồi sụp đổ nổ cực mạnh
+    ChestReaper,         // Tử thần: sóng chết chóc, xử tử quái yếu máu
+    ChestRotaryBeam      // Tia quay: các tia năng lượng quét tròn quanh người
 }
 
 public enum SpecialElement
@@ -33,8 +44,14 @@ public class SpecialWeaponData : ScriptableObject
     public int maxLevel = 5;
     public Color color = Color.white;
 
+    [Tooltip("Vũ khí CHỈ rơi từ Rương (không xuất hiện khi lên cấp, có bộ ô riêng).")]
+    public bool chestOnly;
+
     [Tooltip("Tùy chọn: Prefab hiển thị (chỉ cần SpriteRenderer). Để trống = tự vẽ hình tròn màu.")]
     public GameObject visualPrefab;
+
+    [Tooltip("Sprite hiển thị của vũ khí này (khiên, lưỡi, phi tiêu, mìn...). Để trống = dùng hình khối giữ chỗ (tròn / thoi / sao / vuông). Kéo sprite vẽ tay vào đây để thay.")]
+    public Sprite visualSprite;
 
     [Header("Chỉ số ở Level 1")]
     public float baseDamage = 10f;
@@ -42,10 +59,10 @@ public class SpecialWeaponData : ScriptableObject
     [Tooltip("Giây giữa 2 lần ra đòn (mọi loại trừ Khiên xoay & Hào quang). Vệt lửa: giây giữa 2 vệt.")]
     public float baseCooldown = 1.5f;
 
-    [Tooltip("Orbit: bán kính quỹ đạo | Boomerang: tầm bay | Sét: tầm nhảy | Aura: bán kính vùng | Thiên thạch/Mìn: bán kính nổ | Băng: bán kính vòng | Phi tiêu: tầm tìm mục tiêu kế | Giáo: độ dài | Vệt lửa: bán kính mỗi vệt")]
+    [Tooltip("Orbit: bán kính quỹ đạo | Boomerang: tầm bay | Sét: tầm nhảy | Aura: bán kính vùng | Thiên thạch/Mìn: bán kính nổ | Băng: bán kính vòng | Phi tiêu: tầm tìm mục tiêu kế | Giáo: độ dài | Vệt lửa: bán kính mỗi vệt | Chém: tầm chém")]
     public float baseRadius = 2f;
 
-    [Tooltip("Orbit: số khiên | Boomerang: số lưỡi | Sét: số quái bị đánh | Thiên thạch: số thiên thạch | Phi tiêu: số lần nảy | Mìn: số mìn tối đa cùng lúc | Giáo: số mũi giáo | Aura/Băng/Vệt lửa: không dùng")]
+    [Tooltip("Orbit: số khiên | Boomerang: số lưỡi | Sét: số quái bị đánh | Thiên thạch: số thiên thạch | Phi tiêu: số lần nảy | Mìn: số mìn tối đa cùng lúc | Giáo: số mũi giáo | Chém: số nhát (chia đều 360 độ) | Aura/Băng/Vệt lửa: không dùng")]
     public int baseCount = 1;
 
     [Tooltip("Orbit: tốc độ xoay (độ/giây) | Boomerang & Phi tiêu: tốc độ bay (đơn vị/giây). Loại khác không dùng.")]

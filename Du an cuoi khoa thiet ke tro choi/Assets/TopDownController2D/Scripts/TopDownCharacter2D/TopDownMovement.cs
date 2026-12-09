@@ -27,12 +27,14 @@ namespace TopDownCharacter2D
 
         private void Start()
         {
+            Debug.Log($"Movement ready, timeScale={Time.timeScale}");
             _controller.OnMoveEvent.AddListener(Move);
         }
 
         private void FixedUpdate()
         {
             ApplyMovement(_movementDirection);
+            
         }
 
         /// <summary>

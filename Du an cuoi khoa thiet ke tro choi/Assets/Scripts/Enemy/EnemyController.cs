@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using MyPooler;
 using UnityEngine;
@@ -33,6 +33,10 @@ public class EnemyController : MonoBehaviour
     [System.NonSerialized] public bool IsRegisteredInSwarm = false;
     [System.NonSerialized] public int SwarmIndex = -1;
     public bool IsDead => isDead;
+    /// <summary>Tỉ lệ máu còn lại (0..1). Dùng cho đòn xử tử.</summary>
+    public float HpRatio => currentMaxHp > 0f ? Mathf.Clamp01(currentHp / currentMaxHp) : 0f;
+    /// <summary>Hạ gục ngay lập tức (không dùng cho Boss/Tinh Anh).</summary>
+    public void Execute() { if (!isDead) TakeDamage(currentHp + 1f); }
     public bool IsEliteOrBoss => isEliteEnemy || isBossEnemy;
     public float HitRadius { get; private set; } = 0.45f;
     public bool HasCustomThemeVisual => hasCustomThemeVisual;
@@ -85,6 +89,8 @@ public class EnemyController : MonoBehaviour
     // ── Hiệu ứng trạng thái do Vũ Khí Đặc Biệt gây ra (chậm / cháy / nhiễm điện) ──
     private float chillUntil, chillSlow;
     private float burnUntil, burnDps, burnTick;
+    private float poisonUntil, poisonDps, poisonTick; private int poisonStacks;
+    private float bleedUntil, bleedDps, bleedTick;
     private float shockUntil;
     private bool statusTinted;
 
@@ -155,6 +161,7 @@ public class EnemyController : MonoBehaviour
         spriteRenderer = GetComponent<SpriteRenderer>();
         if (spriteRenderer == null)
             spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer != null) defaultSprite = spriteRenderer.sprite;
 
         enemyAnimator = GetComponent<Animator>();
         if (enemyAnimator == null)
@@ -218,6 +225,7 @@ public class EnemyController : MonoBehaviour
 
         isEliteEnemy = false;
         isBossEnemy = false;
+        recoilTimeLeft = 0f;
         isDead = false;
         isBusyCasting = false;
         isCharging = false;
@@ -449,7 +457,102 @@ public class EnemyController : MonoBehaviour
         }
     }
 
+
+    // ====================== LOẠI QUÁI ĐẶC BIỆT ======================
+    public enum EnemyKind { Normal, Tank, Speedster, Floater, Elite, Boss }
+    public EnemyKind Kind { get; private set; } = EnemyKind.Normal;
+    public bool IgnoresGroundZones => Kind == EnemyKind.Floater;
+    private Sprite defaultSprite;
+
+    public string KindId
+    {
+        get
+        {
+            switch (Kind)
+            {
+                case EnemyKind.Tank: return "tank";
+                case EnemyKind.Speedster: return "speedster";
+                case EnemyKind.Floater: return "floater";
+                case EnemyKind.Elite: return "elite";
+                case EnemyKind.Boss: return "boss";
+                default: return "normal";
+            }
+        }
+    }
+
+    /// <summary>Đưa quái thường (đã Setup) thành quái đặc biệt; hình giữ chỗ là viên nang (capsule) màu.</summary>
+    public void ApplyKind(EnemyKind k)
+    {
+        if (k == EnemyKind.Normal || k == EnemyKind.Elite || k == EnemyKind.Boss) return;
+        if (isEliteEnemy || isBossEnemy) return;
+
+        Kind = k;
+        if (spriteAnimator != null) spriteAnimator.enabled = false;
+        if (enemyAnimator != null) enemyAnimator.enabled = false;
+        if (spriteRenderer != null) spriteRenderer.sprite = EnemyCapsule.For(KindId);
+
+        float progress = GameTimer.Instance != null ? GameTimer.Instance.Progress : 0f;
+        float shot = EstimatePlayerSingleShotDamage();
+        float h = GetPlayerReferenceHeight() * normalSizeRatio;
+        float baseSpeed = currentMoveSpeed;
+        float playerSpeed = GetPlayerReferenceSpeed();
+        float dmg = currentDamage;
+
+        switch (k)
+        {
+            case EnemyKind.Tank:
+                SetWorldHeightScale(h * 1.7f);
+                HitRadius = 0.62f;
+                currentMaxHp = shot * Mathf.Lerp(4.5f, 8f, progress);   // cần nhiều phát để hạ
+                currentMoveSpeed = baseSpeed * 0.55f;
+                currentDamage = dmg * 1.7f;
+                baseTintColor = new Color(0.35f, 0.5f, 1f, 1f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 6;
+                break;
+
+            case EnemyKind.Speedster:
+                SetWorldHeightScale(h * 0.85f);
+                HitRadius = 0.34f;
+                currentMaxHp = Mathf.Max(1f, shot * 0.5f);
+                currentMoveSpeed = Mathf.Min(baseSpeed * 1.8f, playerSpeed * 1.05f);
+                currentDamage = dmg * 0.8f;
+                baseTintColor = new Color(1f, 0.9f, 0.15f, 1f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
+                break;
+
+            case EnemyKind.Floater:
+                SetWorldHeightScale(h * 1.05f);
+                HitRadius = 0.40f;
+                currentMaxHp = Mathf.Max(1f, shot * 0.8f);
+                currentMoveSpeed = baseSpeed * 1.05f;
+                baseTintColor = new Color(0.55f, 1f, 1f, 0.72f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 12;
+                break;
+        }
+
+        currentHp = currentMaxHp;
+        if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+        GameLibrary.RecordEnemySeen(KindId);
+    }
+
+    private void ResetKind(bool isElite, bool isBoss)
+    {
+        bool wasSpecial = Kind == EnemyKind.Tank || Kind == EnemyKind.Speedster || Kind == EnemyKind.Floater;
+        Kind = isBoss ? EnemyKind.Boss : (isElite ? EnemyKind.Elite : EnemyKind.Normal);
+        if (wasSpecial && spriteRenderer != null && defaultSprite != null)
+            spriteRenderer.sprite = defaultSprite;
+        if (spriteAnimator != null && !spriteAnimator.enabled) spriteAnimator.enabled = true;
+        if (enemyAnimator != null && !enemyAnimator.enabled) enemyAnimator.enabled = true;
+    }
+
     public void SetupSpecialEnemy(bool isElite, bool isBoss)
+    {
+        ResetKind(isElite, isBoss);
+        GameLibrary.RecordEnemySeen(KindId);
+        SetupSpecialEnemyCore(isElite, isBoss);
+    }
+
+    private void SetupSpecialEnemyCore(bool isElite, bool isBoss)
     {
         if (isEliteEnemy && !isBossEnemy)
             ActiveEliteCount = Mathf.Max(0, ActiveEliteCount - 1);
@@ -528,17 +631,14 @@ public class EnemyController : MonoBehaviour
             baseTintColor = Color.white;
             if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
 
-            float hitsToKill = Mathf.Lerp(1.3f, 2.4f, progress);
-            float dpsBasedHp = estShotDamage * hitsToKill;
-            float timeBasedHp = maxHp * 0.75f * (1f + progress * 1.1f);
-
-            currentMaxHp = Mathf.Max(maxHp * 0.85f, Mathf.Lerp(timeBasedHp, dpsBasedHp, 0.65f));
+            // Kiểu Vampire Survivors: quái thường LUÔN chết trong 1 phát bắn/chém (HP < sát thương 1 đòn)
+            currentMaxHp = Mathf.Max(1f, estShotDamage * Mathf.Lerp(0.6f, 0.9f, progress));
             currentHp = currentMaxHp;
 
             float normalSpd = basePlayerSpeed * Mathf.Lerp(0.65f, 0.82f, progress);
             currentMoveSpeed = Mathf.Min(normalSpd, actualPlayerSpeed * 0.78f);
 
-            currentDamage = contactDamage * (1.25f + progress * 1.5f + (timeMult - 1f) * 0.5f);
+            currentDamage = contactDamage * (0.3f + progress * 0.9f + (timeMult - 1f) * 0.2f); // ~10 sát thương/lần chạm lúc đầu
         }
 
         if (spriteRenderer != null)
@@ -571,11 +671,11 @@ public class EnemyController : MonoBehaviour
             if (w.data == null) continue;
             string wName = w.data.weaponName.ToLower();
 
-            float dmgPerBullet = (w.data.baseDamage * (1f + (w.currentLevel - 1) * 0.25f)) + bonusDmg;
-            int projCount = Mathf.Min(16, (w.data.baseProjectileCount + (w.currentLevel >= 3 ? 1 : 0)) * arcanaMult);
+            float dmgPerBullet = (w.data.BaseDamage * (1f + (w.currentLevel - 1) * 0.25f)) + bonusDmg;
+            int projCount = Mathf.Min(16, (w.data.BaseProjectileCount + (w.currentLevel >= 3 ? 1 : 0)) * arcanaMult);
 
             float levelCdMult = Mathf.Max(0.35f, 1f - (w.currentLevel - 1) * 0.06f);
-            float effectiveCd = Mathf.Max(0.08f, (w.data.baseCooldown * levelCdMult) / Mathf.Max(0.5f, aspdMult));
+            float effectiveCd = Mathf.Max(0.08f, (w.data.BaseCooldown * levelCdMult) / Mathf.Max(0.5f, aspdMult));
 
             if (wName.Contains("liên thanh") || wName.Contains("machine"))
             {
@@ -775,6 +875,26 @@ public class EnemyController : MonoBehaviour
             bossHudRoot.SetActive(false);
     }
 
+    // ---- Bật lùi sau khi chạm trúng Player (chỉ đòn chạm rời rạc, không áp dụng cho sát thương tồn tại lâu) ----
+    [Header("Bật lùi khi chạm Player")]
+    [SerializeField] private float contactRecoilDistance = 1.3f;
+    [SerializeField] private float contactRecoilDuration = 0.22f;
+    private Vector2 recoilVelocity;
+    private float recoilTimeLeft;
+    private float recoilTotal;
+
+    /// <summary>Hất quái ra xa khỏi điểm 'from'. Elite/Boss không bị hất.</summary>
+    public void LaunchAwayFrom(Vector2 from, float distance, float duration)
+    {
+        if (isDead || IsEliteOrBoss || duration <= 0.01f) return;
+        Vector2 dir = (Vector2)transform.position - from;
+        if (dir.sqrMagnitude < 0.0001f) dir = Random.insideUnitCircle;
+        dir.Normalize();
+        recoilVelocity = dir * (2f * distance / duration); // giảm tuyến tính về 0 => quãng đường = distance
+        recoilTimeLeft = duration;
+        recoilTotal = duration;
+    }
+
     public void TickSwarmBehavior(Transform playerTf, Vector2 playerPos, float dt)
     {
         if (isDead) return;
@@ -786,6 +906,16 @@ public class EnemyController : MonoBehaviour
         Vector2 myPos = transform.position;
         Vector2 toPlayer = playerPos - myPos;
         float distSq = toPlayer.sqrMagnitude;
+
+        if (recoilTimeLeft > 0f)
+        {
+            recoilTimeLeft -= dt;
+            if (contactDamageCooldown > 0f) contactDamageCooldown -= dt;
+            float k = Mathf.Clamp01(recoilTimeLeft / Mathf.Max(0.01f, recoilTotal));
+            Vector2 step = recoilVelocity * k * dt;
+            transform.position = ClampPosToMap(new Vector3(myPos.x + step.x, myPos.y + step.y, 0f));
+            return;
+        }
 
         if (contactDamageCooldown > 0f)
         {
@@ -813,6 +943,8 @@ public class EnemyController : MonoBehaviour
                 float tickInterval = 0.40f;
                 float dmgMultiplier = isCharging ? 1.45f : 1.0f;
                 PlayerHealth.Instance.TakeDamage(currentDamage * dmgMultiplier * tickInterval);
+                TopDownPlayerBridge.NotifyPlayerHit(transform);
+                LaunchAwayFrom(playerPos, contactRecoilDistance, contactRecoilDuration);
                 contactDamageCooldown = tickInterval;
             }
         }
@@ -1116,6 +1248,7 @@ public class EnemyController : MonoBehaviour
             if (Vector2.Distance(playerTransform.position, strikePos) <= radius * 0.92f)
             {
                 PlayerHealth.Instance.TakeDamage(dmg);
+                TopDownPlayerBridge.NotifyPlayerHit(transform);
             }
         }
 
@@ -1230,6 +1363,8 @@ public class EnemyController : MonoBehaviour
     private static Sprite GetGlowOrbSprite()
     {
         if (cachedGlowOrbSprite != null) return cachedGlowOrbSprite;
+        Sprite ph = Resources.Load<Sprite>("Placeholders/ph_circle");
+        if (ph != null) { cachedGlowOrbSprite = ph; return ph; }
         int res = 48;
         Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
         Color[] cols = new Color[res * res];
@@ -1254,6 +1389,8 @@ public class EnemyController : MonoBehaviour
     private static Sprite GetRingSprite()
     {
         if (cachedRingSprite != null) return cachedRingSprite;
+        Sprite phRing = Resources.Load<Sprite>("Placeholders/ph_ring");
+        if (phRing != null) { cachedRingSprite = phRing; return phRing; }
         int res = 64;
         Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
         Color[] cols = new Color[res * res];
@@ -1308,6 +1445,8 @@ public class EnemyController : MonoBehaviour
     public bool IsChilled => Time.time < chillUntil;
     public bool IsBurning => Time.time < burnUntil;
     public bool IsShocked => Time.time < shockUntil;
+    public bool IsPoisoned => Time.time < poisonUntil;
+    public bool IsBleeding => Time.time < bleedUntil;
 
     /// <summary>Hệ số tốc độ do bị làm chậm (chỉ áp dụng cho quái thường).</summary>
     public float StatusSpeedMultiplier => IsChilled ? 1f - chillSlow : 1f;
@@ -1326,6 +1465,23 @@ public class EnemyController : MonoBehaviour
         burnUntil = Mathf.Max(burnUntil, Time.time + duration);
     }
 
+    /// <summary>Độc: cộng dồn tới maxStacks lớp, mỗi lớp gây dpsPerStack ST/giây.</summary>
+    public void ApplyPoison(float dpsPerStack, float duration, int maxStacks)
+    {
+        if (isDead) return;
+        poisonStacks = IsPoisoned ? Mathf.Min(maxStacks, poisonStacks + 1) : 1;
+        poisonDps = Mathf.Max(poisonDps * (IsPoisoned ? 1f : 0f), dpsPerStack);
+        poisonUntil = Mathf.Max(poisonUntil, Time.time + duration);
+    }
+
+    /// <summary>Chảy máu: gây dps ST/giây trong duration giây (làm mới nếu mạnh hơn).</summary>
+    public void ApplyBleed(float dps, float duration)
+    {
+        if (isDead) return;
+        bleedDps = Mathf.Max(IsBleeding ? bleedDps : 0f, dps);
+        bleedUntil = Mathf.Max(bleedUntil, Time.time + duration);
+    }
+
     public void ApplyShock(float duration)
     {
         if (isDead) return;
@@ -1339,12 +1495,35 @@ public class EnemyController : MonoBehaviour
     private void ClearAllStatuses()
     {
         chillUntil = 0f; burnUntil = 0f; shockUntil = 0f;
+        poisonUntil = 0f; bleedUntil = 0f; poisonStacks = 0; poisonTick = 0f; bleedTick = 0f;
         burnTick = 0f; statusTinted = false;
     }
 
     private void TickStatuses(float dt)
     {
         bool chilled = IsChilled, burning = IsBurning, shocked = IsShocked;
+        bool poisoned = IsPoisoned, bleeding = IsBleeding;
+
+        if (poisoned)
+        {
+            poisonTick -= dt;
+            if (poisonTick <= 0f)
+            {
+                poisonTick = 0.5f;
+                TakeDamage(poisonDps * poisonStacks * 0.5f);
+                if (isDead) return;
+            }
+        }
+        if (bleeding)
+        {
+            bleedTick -= dt;
+            if (bleedTick <= 0f)
+            {
+                bleedTick = 0.5f;
+                TakeDamage(bleedDps * 0.5f);
+                if (isDead) return;
+            }
+        }
 
         if (burning)
         {
@@ -1357,10 +1536,12 @@ public class EnemyController : MonoBehaviour
             }
         }
 
-        if ((chilled || burning || shocked) && spriteRenderer != null && !isCharging && !isBusyCasting)
+        if ((chilled || burning || shocked || poisoned || bleeding) && spriteRenderer != null && !isCharging && !isBusyCasting)
         {
             Color tint = burning ? new Color(1f, 0.45f, 0.2f, 1f)
                        : shocked ? new Color(0.75f, 0.55f, 1f, 1f)
+                       : poisoned ? new Color(0.5f, 1f, 0.45f, 1f)
+                       : bleeding ? new Color(0.95f, 0.25f, 0.3f, 1f)
                        : new Color(0.55f, 0.85f, 1f, 1f);
             spriteRenderer.color = Color.Lerp(baseTintColor, tint, 0.55f);
             statusTinted = true;
@@ -1473,6 +1654,8 @@ public class EnemyController : MonoBehaviour
 
     private void Die()
     {
+        GameLibrary.RecordEnemyKill(KindId);
+        SignatureUpgrades.OnEnemyKilled(this, transform.position, IsBurning, IsPoisoned, IsBleeding);
         StopAllCoroutines();
         HideHealthBars();
         EnemySwarmManager.Unregister(this);
@@ -1644,6 +1827,7 @@ public class BossFireballProjectile : MonoBehaviour
             if (Vector2.Distance(transform.position, targetPlayer.position) <= hitRadius)
             {
                 PlayerHealth.Instance.TakeDamage(damage);
+                TopDownPlayerBridge.NotifyPlayerHit(transform);
                 CombatVFX.Instance?.PlayDeathBurst(transform.position, burstColor);
                 Destroy(gameObject);
                 return;

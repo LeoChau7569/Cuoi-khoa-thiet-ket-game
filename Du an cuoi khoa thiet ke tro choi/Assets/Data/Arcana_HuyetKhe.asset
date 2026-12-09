@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a6d73028eb4e754f823e62a28920a9f, type: 3}
+  m_Name: Arcana_HuyetKhe
+  m_EditorClassIdentifier: Assembly-CSharp::ArcanaData
+  arcanaId: HuyetKhe
+  arcanaName: "Huy\u1EBFt Kh\u1EBF"
+  description: "Ch\xED m\u1EA1ng v\xE0 h\xFAt m\xE1u khi h\u1EA1 qu\xE1i."
+  icon: {fileID: -6896254351767754265, guid: 4d9b539fd661288428ddd0db9a3656c7, type: 3}
+  effectType: 2

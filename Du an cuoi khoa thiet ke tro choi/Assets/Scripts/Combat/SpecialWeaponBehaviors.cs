@@ -340,7 +340,10 @@ public class DamageAuraBehavior : SpecialBehavior
         float dmg = mgr.ScaledDamage(data, level);
         int n = EnemySwarmManager.QueryEnemiesInRadius(center, radius, buf);
         for (int i = 0; i < n; i++)
+        {
+            if (buf[i].IgnoresGroundZones) continue; // quái Bay không dính vùng sát thương tồn tại lâu
             mgr.Hit(buf[i], dmg, SpecialElement.Fire);
+        }
     }
 
     public override void Dispose()
@@ -659,7 +662,10 @@ public class MineBehavior : SpecialBehavior
             SpecialFxRunner.Flash(m.pos, new Color(1f, 0.8f, 0.4f, 0.8f), 0.5f, blast * 2f, 0.25f);
             int n = EnemySwarmManager.QueryEnemiesInRadius(m.pos, blast, buf);
             for (int j = 0; j < n; j++)
+            {
+                if (buf[j].IgnoresGroundZones) continue; // quái Bay bay qua mìn
                 mgr.Hit(buf[j], dmg, el);
+            }
 
             Object.Destroy(m.sr.gameObject);
             mines.RemoveAt(i);
@@ -669,6 +675,7 @@ public class MineBehavior : SpecialBehavior
     private void Drop(Vector2 p)
     {
         SpriteRenderer sr = SpecialFx.MakeCircle("Mine", VisualColor(), 0.45f, -3);
+        sr.sprite = SpecialFx.ShapeFor(data, sr.sprite);
         sr.transform.position = new Vector3(p.x, p.y, 0f);
         mines.Add(new MineObj { pos = p, sr = sr });
     }
@@ -796,7 +803,10 @@ public class FireTrailBehavior : SpecialBehavior
 
             int n = EnemySwarmManager.QueryEnemiesInRadius(z.pos, radius, buf);
             for (int j = 0; j < n; j++)
+            {
+                if (buf[j].IgnoresGroundZones) continue; // quái Bay không dính vệt lửa
                 mgr.Hit(buf[j], dmg, SpecialElement.Fire);
+            }
         }
     }
 
@@ -805,5 +815,66 @@ public class FireTrailBehavior : SpecialBehavior
         for (int i = 0; i < zones.Count; i++)
             if (zones[i].sr != null) Object.Destroy(zones[i].sr.gameObject);
         zones.Clear();
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  11. CHÉM QUÉT (cận chiến) - thay thế TopDownMelee cho game Survivor
+//  TopDownMelee dùng collider + HealthSystem nên không đánh được quái thường (đã tắt collider để tối ưu),
+//  vì vậy nhát chém này quét theo lưới quái (swarm grid) rồi gây sát thương trực tiếp.
+// ═════════════════════════════════════════════════════════════
+
+public class SlashBehavior : SpecialBehavior
+{
+    private static readonly List<EnemyController> buf = new List<EnemyController>(64);
+    private readonly HashSet<EnemyController> hit = new HashSet<EnemyController>();
+    private float timer = 0.5f;
+
+    public override void Tick(float dt)
+    {
+        timer -= dt;
+        if (timer > 0f) return;
+
+        Vector2 origin = mgr.PlayerPos;
+        float reach = mgr.ScaledRadius(data, level);
+
+        Transform target = EnemySwarmManager.FindNearestEnemyFast(origin, reach + 1.5f);
+        if (target == null) { timer = 0.15f; return; }
+
+        Vector2 baseDir = (Vector2)target.position - origin;
+        baseDir = baseDir.sqrMagnitude > 0.0001f ? baseDir.normalized : Vector2.right;
+
+        int swings = Mathf.Max(1, mgr.ScaledCount(data, level));
+        float dmg = mgr.ScaledDamage(data, level);
+        SpecialElement el = Element;
+        Color tint = VisualColor(); tint.a = 0.7f;
+        const float halfArc = 62f; // nhát chém rộng 124 độ
+
+        hit.Clear();
+        for (int s = 0; s < swings; s++)
+        {
+            Vector2 dir = Quaternion.Euler(0f, 0f, 360f * s / swings) * baseDir;
+
+            int n = EnemySwarmManager.QueryEnemiesInRadius(origin, reach, buf);
+            for (int i = 0; i < n; i++)
+            {
+                EnemyController e = buf[i];
+                if (e == null || e.IsDead) continue;
+
+                Vector2 to = (Vector2)e.transform.position - origin;
+                if (to.sqrMagnitude > 0.0001f && Vector2.Angle(dir, to) > halfArc) continue;
+                if (!hit.Add(e)) continue;
+
+                mgr.Hit(e, dmg, el);
+
+                if (!e.IsDead && !e.IsEliteOrBoss && to.sqrMagnitude > 0.0001f)
+                    e.ApplySeparationOffset(to.normalized * 0.45f);
+            }
+
+            // Hình nhát chém: elip dài theo hướng chém
+            SpecialFxRunner.FlashLine(origin + dir * (reach * 0.2f), origin + dir * reach, reach * 0.75f, tint, 0.16f);
+        }
+
+        timer = Cooldown;
     }
 }

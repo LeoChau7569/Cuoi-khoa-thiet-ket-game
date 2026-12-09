@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b12238f5169004e41916f0752820ca6a, type: 3}
+  m_Name: Weapon_SungCoBan
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponData
+  weaponId: SungCoBan
+  weaponName: "S\xFAng C\u01A1 B\u1EA3n"
+  bulletPoolTag: Bullet_Basic
+  baseDamage: 10
+  baseCooldown: 0.8
+  baseProjectileCount: 1
+  spreadAngle: 15
+  maxLevel: 5
+  requiredPassive: {fileID: 11400000, guid: d47eab2192018d148a098f2d605f1b0e, type: 2}
+  requiredArcana: {fileID: 0}
+  evolvedWeaponResult: {fileID: 11400000, guid: dae4a73552543474ea7e546053cfef3a, type: 2}
+  rangedConfig: {fileID: 11400000, guid: 3b8e57e80da694c4bb24f3fc4d357d31, type: 2}
+  meleeConfig: {fileID: 0}
+  applyConfigProjectileStats: 1
+  autoFireRange: 0
+  onlyFireWhenEnemyInRange: 1
+  recoilOnAutoFire: 0
+  recoilStrength: 1
+  recoilScalesWithSize: 1

@@ -23,10 +23,8 @@ public class GameTimer : MonoBehaviour
         Instance = this;
 
         // Lấy mốc thời gian (3, 6, 9, 12, 15, 18, 21, 24, 27, 30 phút) người chơi đã chọn ở Menu
-        if (PlayerProgressStore.HasSelectedDuration)
-        {
-            totalTime = PlayerProgressStore.SelectedRunDurationSeconds;
-        }
+        // Chế độ Dễ 5 / Thường 10 (mặc định) / Khó 15 phút, chọn ở Menu
+        totalTime = PlayerProgressStore.SelectedRunDurationSeconds;
 
         remainingTime = TotalTime;
     }

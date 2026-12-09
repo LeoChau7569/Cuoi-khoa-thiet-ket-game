@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Tilemaps;
 
 public class CameraFollow : MonoBehaviour
@@ -26,7 +26,22 @@ public class CameraFollow : MonoBehaviour
             GameObject p = GameObject.FindGameObjectWithTag("Player");
             if (p != null) target = p.transform;
         }
+        DetachFromTarget();
         RefreshMapBounds();
+    }
+
+    /// <summary>Camera bị đặt làm con của Player (hoặc con của lớp Sprite bị lật) sẽ rung/lật theo. Tách ra khỏi Player.</summary>
+    private void DetachFromTarget()
+    {
+        if (target == null) return;
+        if (transform.IsChildOf(target) && transform != target)
+        {
+            Vector3 pos = transform.position;
+            transform.SetParent(target.parent, true);
+            transform.position = pos;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+        }
     }
 
     private void RefreshMapBounds()
@@ -45,7 +60,13 @@ public class CameraFollow : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (target == null) return;
+        if (target == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) target = p.transform;
+            if (target == null) return;
+            DetachFromTarget();
+        }
         if (!hasBounds) RefreshMapBounds();
 
         Vector3 desiredPos = target.position + offset;

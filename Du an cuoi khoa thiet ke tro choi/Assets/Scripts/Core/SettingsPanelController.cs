@@ -15,7 +15,10 @@ public class SettingsPanelController : MonoBehaviour
     private Action onClosedCallback;
     private bool isOpen = false;
 
-    public bool IsOpen => isOpen;
+    private Transform fallbackCanvas;
+
+    // Đang mở dưới dạng scene "Settings" hoặc dưới dạng overlay dự phòng
+    public bool IsOpen => isOpen || SettingsSceneLauncher.IsOpen;
 
     public static SettingsPanelController EnsureInstance(Transform parentCanvas)
     {
@@ -23,7 +26,12 @@ public class SettingsPanelController : MonoBehaviour
         GameObject go = new GameObject("SettingsPanel_Controller");
         go.transform.SetParent(parentCanvas, false);
         Instance = go.AddComponent<SettingsPanelController>();
-        Instance.BuildUI(parentCanvas);
+        Instance.fallbackCanvas = parentCanvas;
+
+        // Có scene "Settings" trong Build Settings thì không cần dựng bảng overlay trong Canvas này nữa
+        if (!SettingsSceneLauncher.IsAvailable)
+            Instance.BuildUI(parentCanvas);
+
         return Instance;
     }
 
@@ -120,6 +128,12 @@ public class SettingsPanelController : MonoBehaviour
 
     public void Open(int initialTab = 0, Action onClosed = null)
     {
+        // Ưu tiên mở scene "Settings" (dễ chỉnh sửa giao diện trong Editor)
+        if (SettingsSceneLauncher.TryOpen(initialTab, onClosed)) return;
+
+        // Dự phòng: chưa tạo scene Settings -> dùng bảng overlay cũ dựng bằng code
+        if (overlayRoot == null && fallbackCanvas != null) BuildUI(fallbackCanvas);
+
         onClosedCallback = onClosed;
         isOpen = true;
         GamePauseManager.Instance?.RequestPause(PauseReason.Settings);
@@ -135,6 +149,12 @@ public class SettingsPanelController : MonoBehaviour
 
     public void Close()
     {
+        if (SettingsSceneLauncher.IsOpen)
+        {
+            SettingsSceneLauncher.Close();
+            return;
+        }
+
         if (!isOpen) return;
         isOpen = false;
         AudioManager.Instance?.PlayBack();

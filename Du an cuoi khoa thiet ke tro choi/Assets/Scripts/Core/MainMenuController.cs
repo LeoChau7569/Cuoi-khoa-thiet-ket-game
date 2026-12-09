@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -6,7 +6,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
 
-public class MainMenuController : MonoBehaviour
+public partial class MainMenuController : MonoBehaviour
 {
     public static MainMenuController Instance { get; private set; }
 
@@ -147,19 +147,31 @@ public class MainMenuController : MonoBehaviour
 
     private void EnsureEventSystem()
     {
-        EventSystem existing = FindAnyObjectByType<EventSystem>();
-        if (existing == null)
+        // Chỉ giữ ĐÚNG 1 EventSystem dùng InputSystemUIInputModule (project dùng Input System mới).
+        // Nhiều EventSystem hoặc StandaloneInputModule (đọc Input cũ) khiến mọi nút bấm không phản hồi.
+        EventSystem[] systems = FindObjectsByType<EventSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        EventSystem primary = null;
+        for (int i = 0; i < systems.Length; i++)
         {
-            GameObject esObj = new GameObject("EventSystem");
-            esObj.AddComponent<EventSystem>();
-            esObj.AddComponent<InputSystemUIInputModule>();
+            if (systems[i] == null) continue;
+            if (primary == null) primary = systems[i];
+            else Destroy(systems[i].gameObject);
         }
-        else
-        {
-            existing.enabled = true;
-            if (existing.GetComponent<BaseInputModule>() == null)
-                existing.gameObject.AddComponent<InputSystemUIInputModule>();
-        }
+        if (primary == null)
+            primary = new GameObject("EventSystem").AddComponent<EventSystem>();
+
+        primary.gameObject.SetActive(true);
+        primary.enabled = true;
+        foreach (StandaloneInputModule legacy in primary.GetComponents<StandaloneInputModule>())
+            Destroy(legacy);
+        if (primary.GetComponent<InputSystemUIInputModule>() == null)
+            primary.gameObject.AddComponent<InputSystemUIInputModule>();
+
+        // Chắc chắn không còn pause / màn chắn nào còn sót từ trận trước
+        Time.timeScale = 1f;
+        AudioListener.pause = false;
+        if (SceneTransitionManager.Instance != null)
+            SceneTransitionManager.Instance.HideCurtainImmediately();
     }
 
     private Sprite GetArcanaIconById(string arcanaId, Sprite fallback = null)
@@ -253,11 +265,16 @@ public class MainMenuController : MonoBehaviour
             new Vector2(btnX, startY - gapY * 2f), mainBtnSize, 19f, out _);
         collectionBtn.onClick.AddListener(() => OpenCollectionModal(root));
 
-        Button exitBtn = CreatePixelButton(root, "Btn_EXIT", "EXIT", PixelButtonStyle.CrimsonDanger,
+        Button libraryBtn = CreatePixelButton(root, "Btn_LIBRARY", "LIBRARY", PixelButtonStyle.SlateNeutral,
             new Vector2(btnX, startY - gapY * 3f), mainBtnSize, 19f, out _);
+        libraryBtn.onClick.AddListener(() => OpenLibraryScreen());
+
+        Button exitBtn = CreatePixelButton(root, "Btn_EXIT", "EXIT", PixelButtonStyle.CrimsonDanger,
+            new Vector2(btnX, startY - gapY * 4f), mainBtnSize, 19f, out _);
         exitBtn.onClick.AddListener(OnExitClicked);
 
         BuildRunDurationSelectorPanel(root);
+        SetupKonami(root);
 
         // Version góc dưới trái (dùng anchor góc để không bị lệch khi đổi tỉ lệ cửa sổ)
         TextMeshProUGUI verTmp = CreateText(root, "VersionText", versionLabel, 15f, FontStyles.Bold,
@@ -335,6 +352,9 @@ public class MainMenuController : MonoBehaviour
 
     private void BuildHeroShowcase(Transform root)
     {
+        // Bỏ các frame trống (None) để không vẽ ô trắng khi chưa gán sprite
+        if (heroMoveFrames != null)
+            heroMoveFrames = System.Array.FindAll(heroMoveFrames, f => f != null);
         if (heroMoveFrames == null || heroMoveFrames.Length == 0)
             return;
 
@@ -390,15 +410,14 @@ public class MainMenuController : MonoBehaviour
         for (int i = 0; i < milestones.Length; i++)
         {
             int mins = milestones[i];
-            int col = i % 5;
-            int row = i / 5;
-            float x = -156f + col * 78f;
-            float y = 18f - row * 56f;
+            float x = -140f + i * 140f;
+            float y = 10f;
 
             bool isSelected = PlayerProgressStore.SelectedRunDurationMinutes == mins;
-            durationBtns[i] = CreatePixelButton(panel.transform, $"Dur_{mins}m", $"{mins}P",
+            durationBtns[i] = CreatePixelButton(panel.transform, $"Dur_{mins}m",
+                $"{PlayerProgressStore.RunModeNames[i]}\n{mins}:00",
                 isSelected ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral,
-                new Vector2(x, y), new Vector2(70f, 46f), 15f, out _);
+                new Vector2(x, y), new Vector2(128f, 92f), 18f, out _);
 
             int capturedIndex = i;
             durationBtns[i].onClick.AddListener(() =>
@@ -408,7 +427,7 @@ public class MainMenuController : MonoBehaviour
                 for (int k = 0; k < durationBtns.Length; k++)
                 {
                     ApplyCustomButtonStyle(durationBtns[k],
-                        k == capturedIndex ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral, 15f);
+                        k == capturedIndex ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral, 18f);
                 }
                 RefreshMainRightSummary();
             });
@@ -440,9 +459,10 @@ public class MainMenuController : MonoBehaviour
             int reqPassiveLv = mins <= 10 ? 1 : Mathf.Clamp(1 + Mathf.CeilToInt(((mins * 60f) - 600f) / 1200f * 4f), 1, 5);
             string expNote = mins <= 5 ? "x1.35 EXP" : (mins <= 15 ? "x1.00 EXP" : "x0.82 EXP");
 
+            int modeIdx = PlayerProgressStore.RunModeIndex;
             durationSummaryText.text =
-                $"Mốc <color=#FFE05C>{mins}:00</color> (Boss lúc {mins}:00) • Tiến hóa cần Nội tại <color=#6AE4FF>Lv.{reqPassiveLv}</color>\n" +
-                $"Nhịp EXP: <color=#78F5A8>{expNote}</color>  |  Hệ số Vàng: <color=#FFE05C>x{totalGoldMult:0.00}</color>";
+                $"<color=#FFE05C>{PlayerProgressStore.RunModeNames[modeIdx]} • {mins}:00</color>  -  {PlayerProgressStore.RunModeBlurbs[modeIdx]}\n" +
+                $"Boss lúc {mins}:00  |  Hệ số Vàng: <color=#FFE05C>x{totalGoldMult:0.00}</color>";
         }
 
         if (arcanaStatusSummaryText != null)
@@ -464,7 +484,7 @@ public class MainMenuController : MonoBehaviour
     private void OnPlayNewRunClicked()
     {
         AudioManager.Instance?.PlayConfirm();
-        EnterGameplaySceneSafely();
+        OpenLoadoutScreen();   // chọn nhân vật / map / arcana rồi mới vào trận
     }
 
     private void EnterGameplaySceneSafely()
@@ -477,7 +497,7 @@ public class MainMenuController : MonoBehaviour
         if (SceneTransitionManager.Instance != null)
             SceneTransitionManager.Instance.LoadGameplayScene();
         else
-            SceneManager.LoadScene("SampleScene");
+            SafeSceneLoader.Load(SceneTransitionManager.GameplaySceneName);
     }
 
     private void OnExitClicked()
@@ -520,7 +540,7 @@ public class MainMenuController : MonoBehaviour
         CreateText(win.transform, "Header", "COLLECTION & HERO UPGRADES", 26f, FontStyles.Bold,
             new Color32(255, 218, 88, 255), new Vector2(0f, 244f), new Vector2(860f, 38f), TextAlignmentOptions.Center);
 
-        string[] tabs = { "1. Base Upgrades", "2. Characters", "3. Maps (5)", "4. Arcana (1/4)", "5. Công Thức" };
+        string[] tabs = { "1. Base Upgrades", "2. Characters", "3. Maps (2)", "4. Arcana (1/4)", "5. Công Thức" };
         collectionTabButtons = new Button[tabs.Length];
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -590,10 +610,8 @@ public class MainMenuController : MonoBehaviour
 
                 string[] chars =
                 {
-                    "Chiến Binh Tân Thủ  •  Mặc định (Chỉ số cân bằng)",
-                    $"Xạ Thủ Liên Thanh  •  Đạt LV {targetLv} ({lv15Cur}/{lv15Goal})  |  +{PlayerProgressStore.Char1BonusAspd * 100f:0.#}% ASPD",
-                    $"Thợ Săn Kho Báu  •  Mở {chestGoal} Rương ({chestCur}/{chestGoal})  |  +Tỷ lệ Nổ Hũ",
-                    $"Hộ Vệ Thần Kiếm  •  Hạ {bossGoal} Boss ({bossCur}/{bossGoal})  |  +{PlayerProgressStore.Char3BonusDmg:0.#} DMG"
+                    "Pháp Sư Áo Xanh  •  Chắc tay, dễ làm quen",
+                    $"Sát Thủ Bóng Đêm  •  Nhanh tay, hiểm hóc  |  +{PlayerProgressStore.Char1BonusAspd * 100f:0.#}% Tốc Bắn"
                 };
                 for (int i = 0; i < chars.Length; i++)
                 {
@@ -614,11 +632,8 @@ public class MainMenuController : MonoBehaviour
             case 2:
                 string[] maps =
                 {
-                    "Map 1: Rừng Xanh Khởi Nguyên  •  Boss: Cổ Thụ Tinh Vương (Mộc)",
-                    "Map 2: Khu Rừng Nhiệt Đới  •  Boss: Nữ Hoàng Mãng Xà (Độc)",
-                    "Map 3: Di Tích Cổ Đại  •  Boss: Thần Tượng Pharaoh Cổ (Năng Lượng)",
-                    "Map 4: Lãnh Địa Dung Nham  •  Boss: Cổ Long Nham Thạch (Hỏa)",
-                    "Map 5: Pháo Đài Bóng Tối  •  Boss: Chúa Tể Hắc Ám (Ma Pháp)"
+                    "Map 1: Hầm Ngục Cổ  •  Boss: Chúa Tể Địa Ngục",
+                    "Map 2: Hang Dung Nham  •  Boss: Cổ Long Nham Thạch (Hỏa)"
                 };
                 for (int i = 0; i < maps.Length; i++)
                 {
@@ -919,7 +934,7 @@ public class MainMenuController : MonoBehaviour
     private void ApplyReadableOutline(TextMeshProUGUI tmp, bool isDarkText = false)
     {
         if (tmp == null) return;
-        tmp.outlineWidth = isDarkText ? 0.12f : 0.24f;
+        tmp.outlineWidth = isDarkText ? 0.08f : 0.13f;   // viền mảnh hơn: viền dày làm chữ nhỏ bị nhòe
         tmp.outlineColor = isDarkText ? new Color32(255, 240, 180, 180) : new Color32(10, 12, 20, 255);
     }
 

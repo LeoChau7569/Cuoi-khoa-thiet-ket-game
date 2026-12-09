@@ -2,7 +2,7 @@
 
 public class ExpGem : MonoBehaviour
 {
-    [SerializeField] private int expValue = 10;
+    [SerializeField] private int expValue = 4;
     [SerializeField] private float magnetRadius = 7f;
     [SerializeField] private float moveSpeed = 14f;
     private Transform playerTransform;

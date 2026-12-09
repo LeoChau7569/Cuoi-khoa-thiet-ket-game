@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Reflection;
 using TMPro;
 using UnityEngine;
@@ -6,14 +6,14 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public class LevelSystem : MonoBehaviour
+public partial class LevelSystem : MonoBehaviour
 {
     public static LevelSystem Instance { get; private set; }
 
     [Header("Level & EXP")]
     [SerializeField] private int currentLevel = 1;
     [SerializeField] private int currentExp = 0;
-    [SerializeField] private int expToNextLevel = 50;
+    [SerializeField] private int expToNextLevel = 120;
 
     [Header("UI HUD")]
     [SerializeField] private Image expFillBar;
@@ -22,7 +22,7 @@ public class LevelSystem : MonoBehaviour
     [SerializeField] private Button[] upgradeButtons;
 
     [Header("Hiển thị lựa chọn khi lên cấp")]
-    [SerializeField] private int maxDisplayedCards = 6;
+    [SerializeField] private int maxDisplayedCards = 4;   // KHÔNG CÒN DÙNG: luôn hiện 4 thẻ dọc
     [SerializeField] private int maxArcanaStacks = 5;
 
     [Header("Available Pool")]
@@ -57,6 +57,15 @@ public class LevelSystem : MonoBehaviour
         public Sprite icon;
         public PixelArtUITheme.ItemRarityTier rarity;
         public System.Action action;
+
+        // Dữ liệu cho thẻ dọc 4 ô (tên + mô tả ngắn, không nêu chỉ số)
+        public string cardId;       // id dùng để tra ảnh vẽ tay
+        public string group;        // nhóm sprite: Weapons / Passives / Cards / Signature / SpecialWeapons
+        public string shape;        // hình khối giữ chỗ (ph_*)
+        public string cardName;
+        public string cardDesc;
+        public string levelTag;     // "MỚI" hoặc "LV.3"
+        public bool useDataIcon;    // true: ưu tiên icon gán trong asset (vũ khí/nội tại/đặc biệt)
     }
 
     private void Awake()
@@ -75,8 +84,9 @@ public class LevelSystem : MonoBehaviour
 
     private void OnSceneLoadedResetRun(Scene scene, LoadSceneMode mode)
     {
+        if (mode != LoadSceneMode.Single) return; // Scene phụ (vd. "Settings" nạp Additive) không được reset trận đấu
         PlayerProgressStore.ResetRunSessionFlags();
-        if (scene.name != "SampleScene") return;
+        if (scene.name == "MainMenu" || scene.name == "Settings") return; // mọi scene gameplay (SampleScene, GameTest...) đều reset run
 
         currentLevel = 1;
         currentExp = 0;
@@ -181,7 +191,7 @@ public class LevelSystem : MonoBehaviour
 
     private void PopulateUpgradeChoices()
     {
-        if (runtimeButtonPool.Count == 0 || WeaponManager.Instance == null) return;
+        if (WeaponManager.Instance == null) return;
 
         List<UpgradeOption> allChoices = new List<UpgradeOption>();
 
@@ -218,6 +228,9 @@ public class LevelSystem : MonoBehaviour
                 allChoices.Add(new UpgradeOption
                 {
                     categoryTag = "VŨ KHÍ",
+                    cardId = w.weaponId, group = "Weapons", shape = "ph_bar", useDataIcon = true,
+                    cardName = w.weaponName, levelTag = "LV." + nextLv,
+                    cardDesc = isEvo ? "Bản nâng cấp cuối cùng, mạnh hơn hẳn." : "Khẩu súng mạnh lên thấy rõ.",
                     title = $"{w.weaponName} (Lv.{nextLv}/{w.maxLevel})",
                     fullLabel = $"[Vũ Khí] {w.weaponName} (Lv.{nextLv})",
                     icon = wIcon,
@@ -230,6 +243,8 @@ public class LevelSystem : MonoBehaviour
                 allChoices.Add(new UpgradeOption
                 {
                     categoryTag = "VŨ KHÍ MỚI",
+                    cardId = w.weaponId, group = "Weapons", shape = "ph_bar", useDataIcon = true,
+                    cardName = w.weaponName, levelTag = "MỚI", cardDesc = "Thêm một khẩu súng mới vào túi đồ.",
                     title = $"{w.weaponName} (Lv.1/{w.maxLevel})",
                     fullLabel = $"[Vũ Khí] {w.weaponName} (Lv.1)",
                     icon = wIcon,
@@ -252,6 +267,9 @@ public class LevelSystem : MonoBehaviour
                 allChoices.Add(new UpgradeOption
                 {
                     categoryTag = "NỘI TẠI",
+                    cardId = p.passiveId, group = "Passives", shape = "ph_ring", useDataIcon = true,
+                    cardName = p.passiveName, levelTag = nextLv == 1 ? "MỚI" : "LV." + nextLv,
+                    cardDesc = CardInfo.PassiveDesc(p.statEffect),
                     title = $"{p.passiveName} (Lv.{nextLv}/{p.maxLevel})",
                     fullLabel = $"[Nội Tại] {p.passiveName} (Lv.{nextLv})",
                     icon = ExtractSpriteFromData(p),
@@ -282,6 +300,9 @@ public class LevelSystem : MonoBehaviour
                 allChoices.Add(new UpgradeOption
                 {
                     categoryTag = isNew ? (combo ? "VŨ KHÍ ĐẶC BIỆT • COMBO!" : "VŨ KHÍ ĐẶC BIỆT") : "NÂNG CẤP ĐẶC BIỆT",
+                    cardId = sw.kind.ToString(), group = "SpecialWeapons", shape = CardInfo.Special(sw.kind).shape, useDataIcon = true,
+                    cardName = sw.weaponName, levelTag = isNew ? (combo ? "COMBO!" : "MỚI") : "LV." + nextLv,
+                    cardDesc = CardInfo.Special(sw.kind).desc,
                     title = $"{sw.weaponName} (Lv.{nextLv}/{sw.maxLevel})",
                     fullLabel = $"[Đặc Biệt] {sw.weaponName} (Lv.{nextLv})",
                     icon = sw.icon,
@@ -296,6 +317,8 @@ public class LevelSystem : MonoBehaviour
         allChoices.Add(new UpgradeOption
         {
             categoryTag = "CƠ BẢN",
+            cardId = "basic_damage", group = "Cards", shape = "ph_triangle",
+            cardName = "Thêm Sức Mạnh", cardDesc = "Đạn trúng đau hơn hẳn.", levelTag = "",
             title = "+10 Sát thương cơ bản",
             fullLabel = "[Cơ Bản] +10 Sát thương cơ bản",
             icon = bonusDamageIcon,
@@ -308,6 +331,8 @@ public class LevelSystem : MonoBehaviour
             allChoices.Add(new UpgradeOption
             {
                 categoryTag = "CƠ BẢN",
+                cardId = "basic_firerate", group = "Cards", shape = "ph_bar",
+                cardName = "Bắn Nhanh", cardDesc = "Bắn nhanh hơn, xả đạn liên tục.", levelTag = "",
                 title = "+18% Tốc độ bắn",
                 fullLabel = "[Cơ Bản] +18% Tốc độ bắn",
                 icon = bonusFireRateIcon,
@@ -323,6 +348,8 @@ public class LevelSystem : MonoBehaviour
         allChoices.Add(new UpgradeOption
         {
             categoryTag = "CƠ BẢN",
+            cardId = "basic_heal", group = "Cards", shape = "ph_circle",
+            cardName = "Băng Cứu Thương", cardDesc = "Băng bó vết thương, lấy lại ít máu.", levelTag = "",
             title = "Hồi phục 45 Máu",
             fullLabel = "[Cơ Bản] Hồi phục 45 Máu",
             icon = bonusHealIcon,
@@ -338,11 +365,19 @@ public class LevelSystem : MonoBehaviour
             StatCard card = statOffers[i];
             Sprite statIcon = card.icon == StatCardIcon.Damage ? bonusDamageIcon
                             : (card.icon == StatCardIcon.FireRate ? bonusFireRateIcon : bonusHealIcon);
+            CardInfo.Info ci;
+            bool hasInfo = CardInfo.TryCard(card.id, out ci);
             allChoices.Add(new UpgradeOption
             {
                 categoryTag = card.tag,
-                title = card.title,
-                fullLabel = $"[{card.tag}] {card.title}",
+                cardId = card.id,
+                group = card.tag == SignatureUpgrades.Tag ? "Signature" : "Cards",
+                shape = hasInfo ? ci.shape : "ph_square",
+                cardName = hasInfo ? ci.name : card.Title,
+                cardDesc = hasInfo ? ci.desc : "",
+                levelTag = card.Stacks > 0 ? "LV." + (card.Stacks + 1) : "",
+                title = card.Title,
+                fullLabel = $"[{card.tag}] {card.Title}",
                 icon = statIcon,
                 rarity = card.rarity,
                 action = card.Apply
@@ -356,6 +391,8 @@ public class LevelSystem : MonoBehaviour
         if (statCount > 0)
         {
             int sp = statStart + Random.Range(0, statCount);
+            for (int si = statStart; si < allChoices.Count; si++)
+                if (allChoices[si].categoryTag == SignatureUpgrades.Tag) { sp = si; break; }   // luôn ưu tiên thẻ đặc trưng
             guaranteedStat = allChoices[sp];
             allChoices.RemoveAt(sp);
             hasGuaranteedStat = true;
@@ -383,24 +420,9 @@ public class LevelSystem : MonoBehaviour
         if (hasGuaranteedStat) allChoices.Insert(0, guaranteedStat);
         if (hasGuaranteedSpecial) allChoices.Insert(0, guaranteedSpecial);
 
-        int displayCount = Mathf.Min(allChoices.Count, Mathf.Clamp(maxDisplayedCards, 3, 6));
-        EnsureGridContainerAndButtons(displayCount);
-
-        for (int i = 0; i < runtimeButtonPool.Count; i++)
-        {
-            if (i < displayCount)
-            {
-                if (runtimeButtonPool[i] != null)
-                {
-                    runtimeButtonPool[i].gameObject.SetActive(true);
-                    SetupButton(runtimeButtonPool[i], allChoices[i]);
-                }
-            }
-            else if (runtimeButtonPool[i] != null)
-            {
-                runtimeButtonPool[i].gameObject.SetActive(false);
-            }
-        }
+        // Luôn đúng 4 lựa chọn (hoặc ít hơn nếu hết thẻ), mỗi lựa chọn là 1 thẻ dọc
+        int displayCount = Mathf.Min(allChoices.Count, 4);
+        ShowVerticalCards(allChoices.GetRange(0, displayCount));
     }
 
     private void EnsureGridContainerAndButtons(int needed)
@@ -412,11 +434,11 @@ public class LevelSystem : MonoBehaviour
             panelRt.sizeDelta = new Vector2(960f, 450f);
 
         var wrongGrid = levelUpPanel.GetComponent<GridLayoutGroup>();
-        if (wrongGrid != null) DestroyImmediate(wrongGrid);
+        if (wrongGrid != null) Destroy(wrongGrid);
         var wrongHlg = levelUpPanel.GetComponent<HorizontalLayoutGroup>();
-        if (wrongHlg != null) DestroyImmediate(wrongHlg);
+        if (wrongHlg != null) Destroy(wrongHlg);
         var wrongVlg = levelUpPanel.GetComponent<VerticalLayoutGroup>();
-        if (wrongVlg != null) DestroyImmediate(wrongVlg);
+        if (wrongVlg != null) Destroy(wrongVlg);
 
         if (cardsGridContainer == null)
         {
@@ -588,13 +610,13 @@ public class LevelSystem : MonoBehaviour
 
             mainTitle.text = opt.title;
             mainTitle.color = Color.white;
-            mainTitle.fontSize = 16f;
+            mainTitle.fontSize = 20f;
         }
         else if (texts.Length == 1)
         {
             texts[0].text = opt.fullLabel;
             texts[0].color = Color.white;
-            texts[0].fontSize = 16f;
+            texts[0].fontSize = 20f;
         }
 
         Image[] images = btn.GetComponentsInChildren<Image>(true);
@@ -629,6 +651,7 @@ public class LevelSystem : MonoBehaviour
         {
             AudioManager.Instance?.PlayConfirm();
             opt.action?.Invoke();
+            GameLibrary.RecordUpgrade(opt.title, opt.fullLabel);
             levelUpPanel.SetActive(false);
 
             if (GamePauseManager.Instance != null)

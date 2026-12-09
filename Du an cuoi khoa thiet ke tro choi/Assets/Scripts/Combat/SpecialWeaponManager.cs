@@ -50,6 +50,9 @@ public class SpecialWeaponManager : MonoBehaviour
         (SpecialWeaponKind.Lance,       SpecialWeaponKind.ChainLightning, SpecialElement.Lightning, "Giáo Sấm"),
         (SpecialWeaponKind.Mine,        SpecialWeaponKind.Meteor,         SpecialElement.Fire,      "Mìn Lửa"),
         (SpecialWeaponKind.Mine,        SpecialWeaponKind.FrostNova,      SpecialElement.Frost,     "Mìn Băng"),
+        (SpecialWeaponKind.Slash,       SpecialWeaponKind.Meteor,         SpecialElement.Fire,      "Kiếm Lửa"),
+        (SpecialWeaponKind.Slash,       SpecialWeaponKind.FrostNova,      SpecialElement.Frost,     "Kiếm Băng"),
+        (SpecialWeaponKind.Slash,       SpecialWeaponKind.ChainLightning, SpecialElement.Lightning, "Kiếm Sét"),
     };
 
     private readonly SpecialElement[] elementByKind = new SpecialElement[32];
@@ -135,7 +138,31 @@ public class SpecialWeaponManager : MonoBehaviour
         if (data == null) return false;
         int lv = GetLevel(data);
         if (lv > 0) return lv < data.maxLevel;
-        return equipped.Count < MaxSlots;
+        return HasFreeSlotFor(data);
+    }
+
+    public const int MaxChestSlots = 3;
+
+    private int CountSlots(bool chest)
+    {
+        int c = 0;
+        for (int i = 0; i < equipped.Count; i++)
+            if (equipped[i].data.chestOnly == chest) c++;
+        return c;
+    }
+
+    /// <summary>Vũ khí thường dùng ô vũ khí đặc biệt; vũ khí Rương có bộ ô riêng (không chiếm ô thường).</summary>
+    public bool HasFreeSlotFor(SpecialWeaponData data)
+    {
+        return data.chestOnly ? CountSlots(true) < MaxChestSlots : CountSlots(false) < MaxSlots;
+    }
+
+    /// <summary>Còn nhận được vũ khí này không (chưa max cấp, hoặc còn ô trống nếu là vũ khí mới).</summary>
+    public bool CanReceiveChestWeapon(SpecialWeaponData data)
+    {
+        if (data == null) return false;
+        int lv = GetLevel(data);
+        return lv > 0 ? lv < data.maxLevel : HasFreeSlotFor(data);
     }
 
     /// <summary>Nhận vũ khí này có tạo thêm Cộng Hưởng mới không (để thẻ lên cấp hiện nhãn COMBO).</summary>
@@ -166,7 +193,7 @@ public class SpecialWeaponManager : MonoBehaviour
             return;
         }
 
-        if (equipped.Count >= MaxSlots) return;
+        if (!HasFreeSlotFor(data)) return;
 
         SpecialBehavior b = CreateBehavior(data.kind);
         if (b == null) return;
@@ -192,6 +219,15 @@ public class SpecialWeaponManager : MonoBehaviour
             case SpecialWeaponKind.Mine: return new MineBehavior();
             case SpecialWeaponKind.Lance: return new LanceBehavior();
             case SpecialWeaponKind.FireTrail: return new FireTrailBehavior();
+            case SpecialWeaponKind.Slash: return new SlashBehavior();
+            case SpecialWeaponKind.ChestChronoField: return new ChronoFieldBehavior();
+            case SpecialWeaponKind.ChestBloodBats: return new BloodBatsBehavior();
+            case SpecialWeaponKind.ChestDragonBreath: return new DragonBreathBehavior();
+            case SpecialWeaponKind.ChestStormCaller: return new StormCallerBehavior();
+            case SpecialWeaponKind.ChestQuakeSlam: return new QuakeSlamBehavior();
+            case SpecialWeaponKind.ChestBlackHole: return new BlackHoleBehavior();
+            case SpecialWeaponKind.ChestReaper: return new ReaperBehavior();
+            case SpecialWeaponKind.ChestRotaryBeam: return new RotaryBeamBehavior();
         }
         return null;
     }
@@ -207,9 +243,11 @@ public class SpecialWeaponManager : MonoBehaviour
         {
             case SpecialWeaponKind.DamageAura:
             case SpecialWeaponKind.Meteor:
-            case SpecialWeaponKind.FireTrail: return SpecialElement.Fire;
+            case SpecialWeaponKind.FireTrail:
+            case SpecialWeaponKind.ChestDragonBreath: return SpecialElement.Fire;
             case SpecialWeaponKind.FrostNova: return SpecialElement.Frost;
-            case SpecialWeaponKind.ChainLightning: return SpecialElement.Lightning;
+            case SpecialWeaponKind.ChainLightning:
+            case SpecialWeaponKind.ChestStormCaller: return SpecialElement.Lightning;
         }
         return SpecialElement.None;
     }
@@ -280,7 +318,13 @@ public class SpecialWeaponManager : MonoBehaviour
             case SpecialWeaponKind.Lance:
             case SpecialWeaponKind.Mine:
             case SpecialWeaponKind.Meteor:
-                return count + s.extraProjectiles;
+            case SpecialWeaponKind.Slash:
+            case SpecialWeaponKind.ChestBloodBats:
+            case SpecialWeaponKind.ChestStormCaller:
+            case SpecialWeaponKind.ChestQuakeSlam:
+            case SpecialWeaponKind.ChestBlackHole:
+            case SpecialWeaponKind.ChestRotaryBeam:
+                return count + (s.extraProjectiles > 0 ? Mathf.Max(1, s.extraProjectiles / 2) : 0);
             case SpecialWeaponKind.Shuriken:
             case SpecialWeaponKind.ChainLightning:
                 return count + s.extraProjectiles + s.pierceBonus / 2;
@@ -369,6 +413,7 @@ public class SpecialWeaponManager : MonoBehaviour
         }
 
         e.TakeDamage(final);
+        SignatureUpgrades.OnPlayerHit(e, final);
 
         if (overload) Overload(pos, dmg * 0.6f);
     }
