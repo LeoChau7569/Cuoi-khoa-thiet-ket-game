@@ -78,9 +78,28 @@ public class CharacterSkin : MonoBehaviour
     public void Apply()
     {
         if (skins == null || skins.Length == 0) return;
-        int idx = Mathf.Clamp(PlayerProgressStore.SelectedCharacterIndex, 0, skins.Length - 1);
-        if (!PlayerProgressStore.IsCharacterUnlocked(idx)) idx = 0;
+        int wanted = PlayerProgressStore.SelectedCharacterIndex;
+        if (!PlayerProgressStore.IsCharacterUnlocked(wanted)) wanted = 0;
+        // Nhân vật không có skin riêng trong mảng: dùng hình Pháp Sư (skin 0) phủ màu theo CharacterCatalog (placeholder)
+        int idx = Mathf.Min(wanted, skins.Length - 1);
         Skin s = skins[idx];
+        if (wanted >= skins.Length && skins[0] != null)
+        {
+            Skin b0 = skins[0];
+            CharacterCatalog.Info ci = CharacterCatalog.Get(wanted);
+            Sprite ownBody = CharacterArt.Body(wanted);
+            Sprite ownHead = CharacterArt.Head(wanted);
+            bool hasOwn = ownBody != null;
+            s = new Skin { skinName = ci.name,
+                           body = hasOwn ? ownBody : b0.body,
+                           head = hasOwn && ownHead != null ? ownHead : b0.head,
+                           tint = hasOwn ? Color.white : ci.tint,       // có ảnh riêng thì không phủ màu
+                           worldHeight = b0.worldHeight,
+                           offset = b0.offset + ci.spriteOffset,
+                           scale = b0.scale * ci.spriteScale,
+                           headOffset = b0.headOffset + ci.headOffset };
+            idx = 0; // căn theo skin chuẩn, không cộng thêm độ hạ đầu của nhân vật khác
+        }
         if (s == null || s.body == null) return;
 
         if (root == null)

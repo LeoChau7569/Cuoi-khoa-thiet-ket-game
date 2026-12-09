@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -134,8 +134,8 @@ public static class PlayerProgressStore
 
     public static int SelectedCharacterIndex
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(CharKey, 0), 0, 1);
-        set { PlayerPrefs.SetInt(CharKey, Mathf.Clamp(value, 0, 1)); MarkSaved(); }
+        get => Mathf.Clamp(PlayerPrefs.GetInt(CharKey, 0), 0, CharacterCatalog.Count - 1);
+        set { PlayerPrefs.SetInt(CharKey, Mathf.Clamp(value, 0, CharacterCatalog.Count - 1)); MarkSaved(); }
     }
 
     public static string EquippedArcanaId
@@ -458,15 +458,8 @@ public static class PlayerProgressStore
 
     public static bool IsCharacterUnlocked(int charIndex)
     {
-        if (GameLibrary.DevUnlockAll && charIndex >= 0 && charIndex <= 1) return true;
-        switch (charIndex)
-        {
-            case 0: return true;
-            case 1: return true; // bản 2 nhân vật: nhân vật 2 mở sẵn
-            case 2: return TotalChestsOpened >= ChestOpenGoal;
-            case 3: return BossesDefeated >= BossDefeatGoal;
-            default: return false;
-        }
+        // 5 nhân vật đều mở sẵn để dễ thử. Muốn khóa lại: trả về điều kiện (ví dụ TotalChestsOpened >= ChestOpenGoal) cho chỉ số tương ứng.
+        return charIndex >= 0 && charIndex < CharacterCatalog.Count;
     }
 
     public static void RecordLevelReached(int level)
@@ -572,7 +565,10 @@ public static class PlayerProgressStore
             if (IsCharacterUnlocked(SelectedCharacterIndex))
             {
                 if (SelectedCharacterIndex == 1) PlayerStats.Instance.fireRateMultiplier += Char1BonusAspd;
-                if (SelectedCharacterIndex == 3) PlayerStats.Instance.bonusDamage += Char3BonusDmg;
+                CharacterCatalog.Info ci = CharacterCatalog.Selected;
+                PlayerStats.Instance.fireRateMultiplier += ci.bonusAspd;
+                PlayerStats.Instance.bonusDamage += ci.bonusDamage;
+                PlayerStats.Instance.areaMultiplier += ci.bonusArea;
             }
         }
 

@@ -34,6 +34,7 @@ public partial class LevelSystem : MonoBehaviour
     [Header("Vũ khí đặc biệt (Khiên xoay, Boomerang, Sét lan, Hào quang, Thiên thạch)")]
     [Tooltip("Kéo các asset SpecialWeaponData vào đây. Cần có SpecialWeaponManager trong scene.")]
     [SerializeField] private List<SpecialWeaponData> availableSpecialWeapons = new List<SpecialWeaponData>();
+    public IReadOnlyList<SpecialWeaponData> AvailableSpecialWeapons => availableSpecialWeapons;
 
     [Header("Ảnh cho Thẻ Thưởng Cơ Bản (Kéo thả Sprite vào đây)")]
     [SerializeField] private Sprite bonusDamageIcon;
@@ -214,7 +215,16 @@ public partial class LevelSystem : MonoBehaviour
             return false;
         }
 
-        foreach (var w in availableWeapons)
+        // Chỉ Pháp Sư Áo Xanh dùng chuỗi thẻ vũ khí súng/kiếm; nhân vật khác chỉ nâng cấp vũ khí cơ bản đang có (nếu có)
+        List<WeaponData> weaponPool = new List<WeaponData>();
+        if (CharacterCatalog.UsesStandardWeaponCards) weaponPool.AddRange(availableWeapons);
+        for (int e = 0; e < WeaponManager.Instance.equippedWeapons.Count; e++)
+        {
+            WeaponData ew = WeaponManager.Instance.equippedWeapons[e].data;
+            if (ew != null && !weaponPool.Contains(ew)) weaponPool.Add(ew);
+        }
+
+        foreach (var w in weaponPool)
         {
             if (w == null || IsAlreadyEvolved(w)) continue;
 
@@ -230,7 +240,7 @@ public partial class LevelSystem : MonoBehaviour
                     categoryTag = "VŨ KHÍ",
                     cardId = w.weaponId, group = "Weapons", shape = "ph_bar", useDataIcon = true,
                     cardName = w.weaponName, levelTag = "LV." + nextLv,
-                    cardDesc = isEvo ? "Bản nâng cấp cuối cùng, mạnh hơn hẳn." : "Khẩu súng mạnh lên thấy rõ.",
+                    cardDesc = isEvo ? "Bản nâng cấp cuối cùng, mạnh hơn hẳn." : (w.useShortSlash ? "Nhát chém sắc và nặng tay hơn." : "Khẩu súng mạnh lên thấy rõ."),
                     title = $"{w.weaponName} (Lv.{nextLv}/{w.maxLevel})",
                     fullLabel = $"[Vũ Khí] {w.weaponName} (Lv.{nextLv})",
                     icon = wIcon,

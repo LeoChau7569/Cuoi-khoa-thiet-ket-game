@@ -608,24 +608,28 @@ public partial class MainMenuController : MonoBehaviour
                 int bossGoal = PlayerProgressStore.BossDefeatGoal;
                 int bossCur = Mathf.Min(PlayerProgressStore.BossesDefeated, bossGoal);
 
-                string[] chars =
-                {
-                    "Pháp Sư Áo Xanh  •  Chắc tay, dễ làm quen",
-                    $"Sát Thủ Bóng Đêm  •  Nhanh tay, hiểm hóc  |  +{PlayerProgressStore.Char1BonusAspd * 100f:0.#}% Tốc Bắn"
-                };
-                for (int i = 0; i < chars.Length; i++)
+                for (int i = 0; i < CharacterCatalog.Count; i++)
                 {
                     int cIdx = i;
                     bool unlocked = PlayerProgressStore.IsCharacterUnlocked(cIdx);
                     bool sel = unlocked && PlayerProgressStore.SelectedCharacterIndex == cIdx;
                     string prefix = !unlocked ? "[LOCKED] " : (sel ? "[SELECTED] " : "");
 
-                    Button b = CreatePixelButton(collectionBody, "Char_" + i, prefix + chars[i],
+                    Button b = CreatePixelButton(collectionBody, "Char_" + i, prefix + CharacterCatalog.Get(i).name,
                         sel ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral,
-                        new Vector2(0f, 114f - i * 76f), new Vector2(820f, 60f), 14.5f, out _);
+                        new Vector2(0f, 126f - i * 62f), new Vector2(820f, 54f), 12.5f, out _);
                     b.interactable = unlocked;
                     if (unlocked)
                         b.onClick.AddListener(() => { PlayerProgressStore.SelectedCharacterIndex = cIdx; SelectCollectionTab(1); });
+                    // Chỉ số hiện khi rê chuột, không in sẵn trên nút
+                    float btnY = 126f - i * 62f;
+                    EventTrigger ctrig = b.gameObject.AddComponent<EventTrigger>();
+                    var cEnter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                    cEnter.callback.AddListener(_ => ShowCharacterTooltip(cIdx, new Vector2(0f, btnY), collectionBody, btnY - 4f));
+                    ctrig.triggers.Add(cEnter);
+                    var cExit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                    cExit.callback.AddListener(_ => HideCharacterTooltip());
+                    ctrig.triggers.Add(cExit);
                 }
                 break;
 

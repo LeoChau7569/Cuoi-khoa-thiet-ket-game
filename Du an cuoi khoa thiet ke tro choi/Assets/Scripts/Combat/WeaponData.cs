@@ -29,6 +29,15 @@ public class WeaponData : ScriptableObject
     [Tooltip("Đạn lấy thêm speed / duration / size / projectileColor từ rangedConfig")]
     public bool applyConfigProjectileStats = true;
 
+    [Header("Chém tầm ngắn (hình elip, không cần prefab hay TopDown config)")]
+    [Tooltip("Bật = vũ khí này chém tầm ngắn quanh người, tự vẽ một hình elip làm hình chém.")]
+    public bool useShortSlash;
+    [Tooltip("Tầm chém (đơn vị Unity). Chỉ số Vùng ảnh hưởng của người chơi nhân thêm vào.")]
+    public float slashReach = 2.1f;
+    [Tooltip("Góc quét của mỗi nhát (độ).")]
+    public float slashArc = 110f;
+    public Color slashColor = new Color(1f, 0.3f, 0.4f, 0.85f);
+
     [Header("Auto Fire (giống TopDownShooting / TopDownMelee)")]
     [Tooltip("Tầm tự động tấn công. 0 = bắn: dùng detectRadius của WeaponManager, cận chiến: 2.6")]
     public float autoFireRange = 0f;

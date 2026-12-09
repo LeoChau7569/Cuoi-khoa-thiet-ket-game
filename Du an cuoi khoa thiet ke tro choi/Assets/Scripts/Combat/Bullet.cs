@@ -33,6 +33,11 @@ public class Bullet : MonoBehaviour
     private float defaultSpeed;
     private float defaultLifeTime;
 
+    // Từ Trường (Băng+Điện): đạn bị giữ lại quay quanh tâm, xuyên vô hạn, sống thêm bằng thời gian từ trường
+    private MagneticField field;
+    private float orbitAngle, orbitRadius, orbitSign = 1f, orbitRehit;
+    public bool IsCaptured => field != null;
+
     private readonly HashSet<EnemyController> hitTargets = new HashSet<EnemyController>();
     private static readonly List<EnemyController> swarmQueryBuffer = new List<EnemyController>(16);
 
@@ -64,6 +69,7 @@ public class Bullet : MonoBehaviour
         visualStyle = style;
         visualPhase = phaseOffset;
         hitTargets.Clear();
+        field = null;
 
         if (cachedSr != null)
             cachedSr.color = Color.white;
@@ -118,6 +124,29 @@ public class Bullet : MonoBehaviour
             cachedSr.color = tint;
     }
 
+    /// <summary>Bị từ trường bắt: sống thêm 'extraLife' giây, xuyên vô hạn, chỉ quay quanh tâm từ trường.</summary>
+    public void EnterField(MagneticField f, float extraLife)
+    {
+        if (f == null || field != null) return;
+        field = f;
+        timer += extraLife;
+        Vector2 rel = (Vector2)transform.position - f.Center;
+        orbitRadius = Mathf.Clamp(rel.magnitude, 0.6f, Mathf.Max(0.7f, f.Radius * 0.85f));
+        orbitAngle = Mathf.Atan2(rel.y, rel.x);
+        orbitSign = Vector2.Dot(new Vector2(-rel.y, rel.x), moveDir) >= 0f ? 1f : -1f;   // quay theo chiều đang bay
+        orbitRehit = 0f;
+        hitTargets.Clear();
+    }
+
+    private void ReleaseFromField()
+    {
+        // Hết từ trường: bay tiếp theo hướng tiếp tuyến lúc đó
+        Vector2 rel = (Vector2)transform.position - field.Center;
+        Vector2 tangent = new Vector2(-rel.y, rel.x).normalized * orbitSign;
+        if (tangent.sqrMagnitude > 0.01f) { moveDir = tangent; perpDir = new Vector2(-moveDir.y, moveDir.x); }
+        field = null;
+    }
+
     public void MultiplyBaseScale(float mult)
     {
         baseScale *= mult;
@@ -155,6 +184,20 @@ public class Bullet : MonoBehaviour
             }
         }
 
+        if (field != null)
+        {
+            if (!field.Alive) ReleaseFromField();
+            else
+            {
+                orbitAngle += orbitSign * (speed / orbitRadius) * dt;
+                Vector2 c = field.Center;
+                transform.position = new Vector3(c.x + Mathf.Cos(orbitAngle) * orbitRadius,
+                                                 c.y + Mathf.Sin(orbitAngle) * orbitRadius, transform.position.z);
+                orbitRehit -= dt;
+                if (orbitRehit <= 0f) { orbitRehit = 0.45f; hitTargets.Clear(); }   // cho phép đánh lại mỗi vòng
+                step = Vector2.zero;
+            }
+        }
         transform.position += (Vector3)step;
 
         // Giãn nhịp check va chạm 0.03s giúp giảm 50% tải CPU khi Đại Bác xả kín 360 độ
@@ -203,6 +246,8 @@ public class Bullet : MonoBehaviour
         float bonus = PlayerStats.Instance != null ? PlayerStats.Instance.bonusDamage : 0f;
         enemy.TakeDamage(damage + bonus);
         SignatureUpgrades.OnPlayerHit(enemy, damage + bonus);
+
+        if (field != null) return;   // đang trong từ trường: xuyên vô hạn, không mất sát thương
 
         // Chặn tuyệt đối: đạn Liên Thanh / Đại Bác không xuyên qua Elite và Boss Cuối
         if (enemy.IsEliteOrBoss)

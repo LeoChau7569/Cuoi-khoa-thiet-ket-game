@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using TopDownCharacter2D.Attacks.Range;
 using UnityEngine;
@@ -69,8 +69,91 @@ public class WeaponManager : MonoBehaviour
 
     private void Start()
     {
-        if (startingWeapon != null)
-            AddOrUpgradeWeapon(startingWeapon);
+        // Đòn đánh cơ bản phụ thuộc nhân vật (xem CharacterCatalog)
+        switch (CharacterCatalog.Selected.basicAttack)
+        {
+            case BasicAttackStyle.Gun:
+                if (startingWeapon != null) AddOrUpgradeWeapon(startingWeapon);
+                break;
+            case BasicAttackStyle.ShortSlash:
+                AddOrUpgradeWeapon(CreateShortSlashWeapon());
+                break;
+            case BasicAttackStyle.None:
+                break; // bắt đầu bằng vũ khí đặc biệt (SpecialWeaponManager cấp)
+        }
+    }
+
+    /// <summary>Vũ khí chém tầm ngắn của Sát Thủ, tạo lúc chạy (không cần asset).</summary>
+    private static WeaponData CreateShortSlashWeapon()
+    {
+        WeaponData w = ScriptableObject.CreateInstance<WeaponData>();
+        w.name = "Weapon_KiemChemNgan";
+        w.weaponId = "KiemChemNgan";
+        w.weaponName = "Kiếm Chém";
+        w.bulletPoolTag = "";
+        w.baseDamage = 20f;
+        w.baseCooldown = 0.55f;
+        w.baseProjectileCount = 1;
+        w.maxLevel = 5;
+        w.useShortSlash = true;
+        w.slashReach = 2.1f;
+        w.slashArc = 110f;
+        return w;
+    }
+
+    private static readonly List<EnemyController> slashBuf = new List<EnemyController>(64);
+    private readonly HashSet<EnemyController> slashHit = new HashSet<EnemyController>();
+
+    /// <summary>
+    /// Chém tầm ngắn: tìm quái gần nhất trong tầm, quét hình quạt, trúng mọi quái trong quạt một lần.
+    /// Thêm Đạn (PlayerStats.extraProjectiles) = thêm nhát chém chia đều 360 độ. Vẽ bằng hình elip.
+    /// </summary>
+    private void TryShortSlash(ActiveWeapon weapon, float speedMult, float levelCooldownMult)
+    {
+        WeaponData d = weapon.data;
+        PlayerStats stats = PlayerStats.Instance;
+        float reach = d.slashReach * (stats != null ? Mathf.Max(0.5f, stats.areaMultiplier) : 1f);
+        Vector2 origin = transform.position;
+
+        Transform target = EnemySwarmManager.FindNearestEnemyFast(origin, reach + 0.6f);
+        if (target == null) { weapon.cooldownTimer = 0.1f; return; }
+
+        Vector2 baseDir = (Vector2)target.position - origin;
+        baseDir = baseDir.sqrMagnitude > 0.0001f ? baseDir.normalized : Vector2.right;
+
+        int swings = 1 + (stats != null ? Mathf.Max(0, stats.extraProjectiles) : 0);
+        swings = Mathf.Min(swings, 6);
+        float baseDmg = d.BaseDamage * (1f + (weapon.currentLevel - 1) * damagePerLevelRatio);
+        float halfArc = d.slashArc * 0.5f;
+
+        slashHit.Clear();
+        for (int s = 0; s < swings; s++)
+        {
+            Vector2 dir = Quaternion.Euler(0f, 0f, 360f * s / swings) * baseDir;
+
+            int n = EnemySwarmManager.QueryEnemiesInRadius(origin, reach, slashBuf);
+            for (int i = 0; i < n; i++)
+            {
+                EnemyController e = slashBuf[i];
+                if (e == null || e.IsDead) continue;
+
+                Vector2 to = (Vector2)e.transform.position - origin;
+                if (to.sqrMagnitude > 0.0001f && Vector2.Angle(dir, to) > halfArc) continue;
+                if (!slashHit.Add(e)) continue;
+
+                float dmg = TopDownPlayerBridge.ScaleDamage(baseDmg);
+                e.TakeDamage(dmg);
+                SignatureUpgrades.OnPlayerHit(e, dmg);   // độc / chảy máu của Sát Thủ bám vào đòn chém
+
+                if (!e.IsDead && !e.IsEliteOrBoss && to.sqrMagnitude > 0.0001f)
+                    e.ApplySeparationOffset(to.normalized * 0.3f);
+            }
+
+            // Hình nhát chém: elip dài theo hướng chém
+            SpecialFxRunner.FlashLine(origin + dir * (reach * 0.18f), origin + dir * reach, reach * 0.7f, d.slashColor, 0.15f);
+        }
+
+        weapon.cooldownTimer = Mathf.Max(0.08f, (d.BaseCooldown * levelCooldownMult) / speedMult);
     }
 
     private void Update()
@@ -92,6 +175,13 @@ public class WeaponManager : MonoBehaviour
             if (weapon.cooldownTimer > 0f) continue;
 
             float levelCooldownMult = Mathf.Max(minCooldownMultiplier, 1f - (weapon.currentLevel - 1) * cooldownReductionPerLevel);
+
+            // ── Chém tầm ngắn hình elip (Sát Thủ) ──
+            if (weapon.data.useShortSlash)
+            {
+                TryShortSlash(weapon, speedMult, levelCooldownMult);
+                continue;
+            }
 
             // ── Vũ khí CẬN CHIẾN (MeleeAttackConfig + TopDownMelee) ──
             if (weapon.data.IsMelee)

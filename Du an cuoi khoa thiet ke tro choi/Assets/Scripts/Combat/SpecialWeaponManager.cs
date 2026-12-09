@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -57,7 +57,6 @@ public class SpecialWeaponManager : MonoBehaviour
 
     private readonly SpecialElement[] elementByKind = new SpecialElement[32];
     private readonly List<string> activeSynergies = new List<string>();
-    private static readonly List<EnemyController> overloadBuf = new List<EnemyController>(32);
 
     private Transform playerTf;
     private int findRetryFrame;
@@ -74,6 +73,7 @@ public class SpecialWeaponManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        SpecialSlotsHUD.EnsureExists();
     }
 
     private void Start()
@@ -101,8 +101,74 @@ public class SpecialWeaponManager : MonoBehaviour
         if (p != null) playerTf = p.transform;
     }
 
+    // ───────────── Vũ khí khởi đầu theo nhân vật ─────────────
+    private bool characterStartGranted;
+    private float characterStartWait;
+
+    private void TryGrantCharacterStart()
+    {
+        if (characterStartGranted) return;
+        CharacterCatalog.Info ci = CharacterCatalog.Selected;
+        if (!ci.hasStartSpecial) { characterStartGranted = true; return; }
+
+        SpecialWeaponData data = null;
+        if (LevelSystem.Instance != null)
+        {
+            var list = LevelSystem.Instance.AvailableSpecialWeapons;
+            for (int i = 0; list != null && i < list.Count; i++)
+                if (list[i] != null && list[i].kind == ci.startSpecial && !list[i].chestOnly) { data = list[i]; break; }
+        }
+
+        characterStartWait += Time.unscaledDeltaTime;
+        if (data == null && characterStartWait > 1.5f) data = FallbackSpecialData(ci.startSpecial); // thiếu asset trong LevelSystem
+        if (data == null) return;
+
+        characterStartGranted = true;
+        AddOrUpgrade(data);
+
+        // Vũ khí khởi đầu thứ hai (nếu nhân vật có)
+        if (ci.hasSecondStart)
+        {
+            SpecialWeaponData second = null;
+            var list = LevelSystem.Instance != null ? LevelSystem.Instance.AvailableSpecialWeapons : null;
+            for (int i = 0; list != null && i < list.Count; i++)
+                if (list[i] != null && list[i].kind == ci.secondStart && !list[i].chestOnly) { second = list[i]; break; }
+            AddOrUpgrade(second != null ? second : FallbackSpecialData(ci.secondStart));
+        }
+    }
+
+    /// <summary>Asset tạo lúc chạy, cùng chỉ số mẫu với menu Create Default Special Weapons (dự phòng).</summary>
+    private static SpecialWeaponData FallbackSpecialData(SpecialWeaponKind kind)
+    {
+        SpecialWeaponData d = ScriptableObject.CreateInstance<SpecialWeaponData>();
+        d.kind = kind;
+        switch (kind)
+        {
+            case SpecialWeaponKind.FrostNova:
+                d.weaponName = "Băng Nổ"; d.color = new Color(0.5f, 0.85f, 1f);
+                d.baseDamage = 8f; d.baseCooldown = 4.5f; d.baseRadius = 3.6f;
+                d.radiusPerLevel = 0.08f; d.countEveryNLevels = 0; d.cooldownReductionPerLevel = 0.07f;
+                break;
+            case SpecialWeaponKind.ChainLightning:
+                d.weaponName = "Sét Lan"; d.color = new Color(0.7f, 0.5f, 1f);
+                d.baseDamage = 20f; d.baseCooldown = 1.5f; d.baseRadius = 3.5f; d.baseCount = 3; d.countEveryNLevels = 2;
+                break;
+            case SpecialWeaponKind.OrbitShield:
+                d.weaponName = "Khiên Xoay"; d.color = new Color(0.4f, 0.8f, 1f);
+                d.baseDamage = 9f; d.baseRadius = 2f; d.baseCount = 2; d.baseSpeed = 200f;
+                d.damagePerLevel = 0.3f; d.radiusPerLevel = 0.06f; d.countEveryNLevels = 2;
+                break;
+            default:
+                d.weaponName = "Phi Tiêu Nảy"; d.color = new Color(0.85f, 0.85f, 0.9f);
+                d.baseDamage = 14f; d.baseCooldown = 1.3f; d.baseRadius = 6f; d.baseCount = 3; d.baseSpeed = 15f; d.countEveryNLevels = 2;
+                break;
+        }
+        return d;
+    }
+
     private void Update()
     {
+        TryGrantCharacterStart();
         if (Time.timeScale <= 0f) return;
 
         if (playerTf == null && Time.frameCount - findRetryFrame > 60)
@@ -141,28 +207,57 @@ public class SpecialWeaponManager : MonoBehaviour
         return HasFreeSlotFor(data);
     }
 
-    public const int MaxChestSlots = 3;
-
-    private int CountSlots(bool chest)
-    {
-        int c = 0;
-        for (int i = 0; i < equipped.Count; i++)
-            if (equipped[i].data.chestOnly == chest) c++;
-        return c;
-    }
-
-    /// <summary>Vũ khí thường dùng ô vũ khí đặc biệt; vũ khí Rương có bộ ô riêng (không chiếm ô thường).</summary>
+    /// <summary>Vũ khí thường và vũ khí Rương dùng CHUNG các ô (tối đa MaxSlots).</summary>
     public bool HasFreeSlotFor(SpecialWeaponData data)
     {
-        return data.chestOnly ? CountSlots(true) < MaxChestSlots : CountSlots(false) < MaxSlots;
+        return equipped.Count < MaxSlots;
     }
 
-    /// <summary>Còn nhận được vũ khí này không (chưa max cấp, hoặc còn ô trống nếu là vũ khí mới).</summary>
+    public bool HasFreeSlot => equipped.Count < MaxSlots;
+
+    /// <summary>Có vũ khí thường nào đang trang bị để đổi lấy vũ khí Rương không.</summary>
+    public bool HasSwappableWeapon()
+    {
+        for (int i = 0; i < equipped.Count; i++)
+            if (!equipped[i].data.chestOnly) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Còn nhận được vũ khí rương này không: đã có thì cần chưa max cấp; chưa có thì cần còn ô trống
+    /// hoặc có một vũ khí thường để đổi.
+    /// </summary>
     public bool CanReceiveChestWeapon(SpecialWeaponData data)
     {
         if (data == null) return false;
         int lv = GetLevel(data);
-        return lv > 0 ? lv < data.maxLevel : HasFreeSlotFor(data);
+        if (lv > 0) return lv < data.maxLevel;
+        return HasFreeSlot || HasSwappableWeapon();
+    }
+
+    /// <summary>
+    /// Thay một vũ khí thường đang trang bị bằng vũ khí mới (bắt đầu từ cấp 1). Vũ khí cũ mất cấp,
+    /// nếu nhận lại sau này sẽ bắt đầu lại từ cấp 1. Trả về true nếu đổi thành công.
+    /// </summary>
+    public bool ReplaceWeapon(SpecialWeaponData oldData, SpecialWeaponData newData)
+    {
+        if (oldData == null || newData == null || GetLevel(newData) > 0) return false;
+        int idx = -1;
+        for (int i = 0; i < equipped.Count; i++)
+            if (equipped[i].data == oldData) { idx = i; break; }
+        if (idx < 0) return false;
+
+        SpecialBehavior nb = CreateBehavior(newData.kind);
+        if (nb == null) return false;
+
+        equipped[idx].behavior?.Dispose();
+        equipped.RemoveAt(idx);
+
+        var entry = new ActiveSpecial { data = newData, level = 1, behavior = nb };
+        equipped.Insert(idx, entry);
+        nb.Init(this, newData, 1);
+        RefreshSynergies();
+        return true;
     }
 
     /// <summary>Nhận vũ khí này có tạo thêm Cộng Hưởng mới không (để thẻ lên cấp hiện nhãn COMBO).</summary>
@@ -351,12 +446,11 @@ public class SpecialWeaponManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Gây sát thương kèm nguyên tố. PHẢN ỨNG:
-    ///  • MELT        : Lửa trúng quái đang CHẬM        -> x1.5 sát thương, tan băng
-    ///  • SUPERCONDUCT: Điện trúng quái đang CHẬM       -> x1.4 sát thương
-    ///  • STEAM       : Băng trúng quái đang CHÁY       -> x1.2 sát thương, dập lửa
-    ///  • OVERLOAD    : Lửa trúng quái NHIỄM ĐIỆN, hoặc Điện trúng quái đang CHÁY
-    ///                  -> nổ lan bán kính 1.6 gây 60% sát thương, xóa cả hai trạng thái
+    /// Gây sát thương kèm nguyên tố. Mỗi đòn gắn trạng thái của nó rồi kiểm tra phản ứng (xem ElementalReactions):
+    ///  • HƠI NƯỚC  Băng + Cháy   • QUÁ TẢI  Cháy + Điện   • KHÓI ĐỘC  Cháy + Độc
+    ///  • ĐỘC HÓA   Băng + Độc    • PHÓNG XẠ Điện + Độc
+    ///  • TỪ TRƯỜNG Băng + Điện: chỉ khi đòn Băng giết quái đang nhiễm điện (hoặc ngược lại)
+    /// Chảy máu không có combo.
     /// </summary>
     public void Hit(EnemyController e, float dmg, SpecialElement element)
     {
@@ -368,66 +462,36 @@ public class SpecialWeaponManager : MonoBehaviour
         float burnPower = stats != null ? stats.burnPower : 1f;
         float chillPower = stats != null ? stats.chillPower : 1f;
 
-        float final = dmg;
-        bool overload = false;
         Vector2 pos = e.transform.position;
+        bool wasChilled = e.IsChilled, wasShocked = e.IsShocked;
 
         switch (element)
         {
             case SpecialElement.Fire:
-                if (e.IsChilled)
-                {
-                    final *= 1.5f;
-                    e.ClearChill();
-                    SpecialFxRunner.Flash(pos, new Color(1f, 0.55f, 0.2f, 0.8f), 0.4f, 1.6f, 0.2f);
-                }
-                if (e.IsShocked) overload = true;
                 e.ApplyBurn(dmg * 0.4f * burnPower, 3f);
                 break;
-
             case SpecialElement.Lightning:
-                if (e.IsChilled)
-                {
-                    final *= 1.4f;
-                    SpecialFxRunner.Flash(pos, new Color(0.7f, 0.95f, 1f, 0.8f), 0.4f, 1.4f, 0.2f);
-                }
-                if (e.IsBurning) overload = true;
                 e.ApplyShock(3f);
                 break;
-
             case SpecialElement.Frost:
-                if (e.IsBurning)
-                {
-                    final *= 1.2f;
-                    e.ClearBurn();
-                    SpecialFxRunner.Flash(pos, new Color(0.9f, 0.95f, 1f, 0.7f), 0.4f, 1.2f, 0.2f);
-                }
                 e.ApplyChill(Mathf.Min(0.7f, 0.45f * chillPower), 2.5f * chillPower);
                 break;
         }
 
-        if (overload)
-        {
-            e.ClearBurn();
-            e.ClearShock();
-        }
+        if (CharacterCatalog.Selected.poisonSpecials)
+            e.ApplyPoison(2f + dmg * 0.08f, 4f, 3);   // nội tại Thầy Thuốc Độc: mọi đòn đặc biệt đều tẩm độc
 
-        e.TakeDamage(final);
-        SignatureUpgrades.OnPlayerHit(e, final);
+        // TỪ TRƯỜNG chỉ xét khi kết liễu: ghi lại thời gian còn lại của Băng và Điện trước khi đánh
+        bool magneticCandidate = (element == SpecialElement.Frost && wasShocked) || (element == SpecialElement.Lightning && wasChilled);
+        float chillRem = magneticCandidate ? e.ChillRemaining : 0f;
+        float shockRem = magneticCandidate ? e.ShockRemaining : 0f;
 
-        if (overload) Overload(pos, dmg * 0.6f);
-    }
+        ElementalReactions.Run(e, dmg);
 
-    private void Overload(Vector2 pos, float dmg)
-    {
-        SpecialFxRunner.Flash(pos, new Color(1f, 0.9f, 0.3f, 0.85f), 0.5f, 3.2f, 0.25f);
+        e.TakeDamage(dmg);
+        SignatureUpgrades.OnPlayerHit(e, dmg);
 
-        int n = EnemySwarmManager.QueryEnemiesInRadius(pos, 1.6f, overloadBuf);
-        for (int i = 0; i < n; i++)
-        {
-            EnemyController other = overloadBuf[i];
-            if (other == null || other.IsDead) continue;
-            other.TakeDamage(dmg); // đánh thẳng, không kích phản ứng tiếp (tránh nổ dây chuyền vô hạn)
-        }
+        if (magneticCandidate && e.IsDead)
+            ElementalReactions.SpawnMagneticField(e, pos, chillRem, shockRem);
     }
 }

@@ -4,10 +4,8 @@ using UnityEngine;
 // ═════════════════════════════════════════════════════════════
 //  VŨ KHÍ CHỈ CÓ TRONG RƯƠNG
 //  - Không bao giờ xuất hiện khi lên cấp (không nằm trong LevelSystem.availableSpecialWeapons).
-//  - Có bộ ô riêng (tối đa SpecialWeaponManager.MaxChestSlots), không chiếm ô vũ khí đặc biệt thường.
-//  - Mỗi vũ khí là một "kiểu chơi" khác hẳn nhau (hút, xử tử, sét ngẫu nhiên, tia quay, hồi máu...).
 //  - Nhận trùng vũ khí đã có = lên cấp (tối đa 5).
-//  - 3 độ hiếm: Hiếm / Rất Hiếm / Sử Thi (Sử Thi dùng chung bậc với Arcana).
+//  - 3 độ hiếm: Rare->Epic/Arcana
 //  Ảnh: thả PNG vào Assets/Resources/Sprites/ChestWeapons/<id>.png (xem ArtLookup).
 // ═════════════════════════════════════════════════════════════
 
@@ -33,6 +31,7 @@ public class ChestRoll
     public ChestWeaponDef def;      // null nếu là Arcana
     public bool isArcana;
     public bool isUpgrade;          // đã có sẵn -> lên cấp
+    public bool needsSwap;          // đủ ô: người chơi phải chọn vũ khí thường để đổi
     public int level;               // cấp sau khi nhận
     public string title;
     public string desc;

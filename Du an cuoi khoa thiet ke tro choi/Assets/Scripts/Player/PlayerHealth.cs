@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
@@ -37,7 +37,7 @@ public class PlayerHealth : MonoBehaviour
     {
         // Nguồn duy nhất cộng Max HP mua bằng vàng (không cộng trùng ở chỗ khác)
         float upgradedBonusHp = PlayerProgressStore.UpgradeHpLevel * PlayerProgressStore.HpPerLevel;
-        maxHp = baseMaxHp + upgradedBonusHp;
+        maxHp = baseMaxHp + upgradedBonusHp + CharacterCatalog.Selected.bonusHp;
         currentHp = maxHp;
 
         UpdateHealthUI();

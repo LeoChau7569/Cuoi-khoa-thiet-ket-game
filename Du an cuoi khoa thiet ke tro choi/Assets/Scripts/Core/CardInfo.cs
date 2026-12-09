@@ -52,6 +52,12 @@ public static class CardInfo
         { "sig_venom",  new Info("Nhát Cắt Độc", "Đạn tẩm độc, trúng càng nhiều độc càng ngấm.", "ph_diamond") },
         { "sig_bleed",  new Info("Xuất Huyết", "Quái bị thương sẽ chảy máu dần cho tới khi gục.", "ph_circle") },
         { "sig_plague", new Info("Dịch Hạch", "Quái chết vì độc hay chảy máu sẽ lây bệnh sang con bên cạnh.", "ph_ring") },
+        { "sig_frostbite",  new Info("Hàn Khí", "Đòn nào trúng cũng làm quái chậm lại, kể cả vũ khí không phải băng.", "ph_diamond") },
+        { "sig_shatter",    new Info("Vỡ Băng", "Quái đang bị chậm mà chết thì vỡ ra mảnh băng, đau và làm chậm đám xung quanh.", "ph_star") },
+        { "sig_blizzard",   new Info("Bão Tuyết", "Thỉnh thoảng một cơn bão nổi quanh người, làm chậm và cắt máu cả đám quái.", "ph_ring") },
+        { "sig_static",     new Info("Nhiễm Điện", "Đòn nào trúng cũng làm quái nhiễm điện, nhận thêm sát thương.", "ph_triangle") },
+        { "sig_arc",        new Info("Điện Giật", "Đánh trúng quái nhiễm điện thì có dịp phóng một tia sét sang con gần nhất.", "ph_star") },
+        { "sig_aftershock", new Info("Dư Chấn", "Quái nhiễm điện mà chết thì sét giật tiếp ra mấy con bên cạnh.", "ph_ring") },
     };
 
     private static readonly Dictionary<SpecialWeaponKind, Info> specials = new Dictionary<SpecialWeaponKind, Info>

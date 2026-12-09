@@ -47,6 +47,11 @@ public class EnemyController : MonoBehaviour
     [Header("Chỉ số cơ bản quái thường")]
     [SerializeField] private float moveSpeed = 4.1f;
     [SerializeField] private float maxHp = 28f;
+    [Header("Máu Tinh Anh (miniboss)")]
+    [Tooltip("Máu sàn = maxHp x hệ số thời gian/cấp x số này (trước đây 55).")]
+    [SerializeField] private float eliteHpBaseMultiplier = 20f;
+    [Tooltip("Máu tối thiểu = số giây sát thương của người chơi (trước đây 18).")]
+    [SerializeField] private float eliteHpDpsSeconds = 7f;
     [SerializeField] private float contactDamage = 34f;
 
     [Header("Hút EXP từ xa")]
@@ -91,6 +96,8 @@ public class EnemyController : MonoBehaviour
     private float burnUntil, burnDps, burnTick;
     private float poisonUntil, poisonDps, poisonTick; private int poisonStacks;
     private float bleedUntil, bleedDps, bleedTick;
+    private float dotBoostUntil, dotBoostMult = 1f;   // Độc Hóa (Băng+Độc): sát thương theo thời gian tăng nhiều lần
+    private float reactionLockUntil;                  // chống kích phản ứng lặp ngay lập tức
     private float shockUntil;
     private bool statusTinted;
 
@@ -501,8 +508,8 @@ public class EnemyController : MonoBehaviour
         switch (k)
         {
             case EnemyKind.Tank:
-                SetWorldHeightScale(h * 1.7f);
-                HitRadius = 0.62f;
+                SetWorldHeightScale(h * 2f);   // cao và to gấp đôi quái thường
+                HitRadius = 0.74f;
                 currentMaxHp = shot * Mathf.Lerp(4.5f, 8f, progress);   // cần nhiều phát để hạ
                 currentMoveSpeed = baseSpeed * 0.55f;
                 currentDamage = dmg * 1.7f;
@@ -530,6 +537,9 @@ public class EnemyController : MonoBehaviour
                 break;
         }
 
+        // Có ảnh vẽ tay (Resources/Sprites/Enemies/<id>.png) thì giữ nguyên màu ảnh, chỉ giữ độ mờ; hình giữ chỗ vẫn tô màu để phân biệt.
+        if (ArtLookup.Try("Enemies", KindId) != null)
+            baseTintColor = new Color(1f, 1f, 1f, baseTintColor.a);
         currentHp = currentMaxHp;
         if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
         GameLibrary.RecordEnemySeen(KindId);
@@ -616,7 +626,8 @@ public class EnemyController : MonoBehaviour
             float eliteSpd = basePlayerSpeed * Mathf.Lerp(0.70f, 0.78f, progress);
             currentMoveSpeed = Mathf.Min(eliteSpd, actualPlayerSpeed * 0.76f);
 
-            currentMaxHp = Mathf.Max(maxHp * hpScale * 55f, realPlayerDps * 18f);
+            // Miniboss (Tinh Anh): ~8 giây sát thương của người chơi, sàn thấp hơn trước (trước: 55x và 18 giây)
+            currentMaxHp = Mathf.Max(maxHp * hpScale * eliteHpBaseMultiplier, realPlayerDps * eliteHpDpsSeconds);
             currentHp = currentMaxHp;
 
             currentDamage = contactDamage * 1.75f * (1f + progress * 0.5f);
@@ -1491,11 +1502,38 @@ public class EnemyController : MonoBehaviour
     public void ClearChill() { chillUntil = 0f; }
     public void ClearBurn() { burnUntil = 0f; }
     public void ClearShock() { shockUntil = 0f; }
+    public void ClearPoison() { poisonUntil = 0f; poisonStacks = 0; }
+
+    // ── Đọc trạng thái cho hệ Phản Ứng Nguyên Tố (ElementalReactions) ──
+    public float ChillRemaining => Mathf.Max(0f, chillUntil - Time.time);
+    public float BurnRemaining => Mathf.Max(0f, burnUntil - Time.time);
+    public float ShockRemaining => Mathf.Max(0f, shockUntil - Time.time);
+    public float PoisonRemaining => Mathf.Max(0f, poisonUntil - Time.time);
+    /// <summary>Tổng sát thương Cháy còn lại nếu để cháy hết thời gian.</summary>
+    public float BurnDamageRemaining => IsBurning ? burnDps * BurnRemaining : 0f;
+    public float PoisonDamageRemaining => IsPoisoned ? poisonDps * poisonStacks * PoisonRemaining : 0f;
+    public SpriteRenderer MainRenderer => spriteRenderer;
+    public bool ReactionLocked => Time.time < reactionLockUntil;
+    private float radiatedCdUntil;
+    public bool RadiatedReady => Time.time >= radiatedCdUntil;
+    public void MarkRadiated(float cooldown) { radiatedCdUntil = Time.time + cooldown; }
+    public void LockReactions(float seconds) { reactionLockUntil = Mathf.Max(reactionLockUntil, Time.time + seconds); }
+
+    /// <summary>Độc Hóa: mọi sát thương theo thời gian (cháy, độc, chảy máu) nhân 'mult' trong 'duration' giây.</summary>
+    public void ApplyDotBoost(float mult, float duration)
+    {
+        if (isDead) return;
+        dotBoostMult = mult;
+        dotBoostUntil = Mathf.Max(dotBoostUntil, Time.time + duration);
+    }
+    public bool IsDotBoosted => Time.time < dotBoostUntil;
+    private float DotMult => Time.time < dotBoostUntil ? dotBoostMult : 1f;
 
     private void ClearAllStatuses()
     {
         chillUntil = 0f; burnUntil = 0f; shockUntil = 0f;
         poisonUntil = 0f; bleedUntil = 0f; poisonStacks = 0; poisonTick = 0f; bleedTick = 0f;
+        dotBoostUntil = 0f; reactionLockUntil = 0f; radiatedCdUntil = 0f;
         burnTick = 0f; statusTinted = false;
     }
 
@@ -1510,7 +1548,7 @@ public class EnemyController : MonoBehaviour
             if (poisonTick <= 0f)
             {
                 poisonTick = 0.5f;
-                TakeDamage(poisonDps * poisonStacks * 0.5f);
+                TakeDamage(poisonDps * poisonStacks * 0.5f * DotMult);
                 if (isDead) return;
             }
         }
@@ -1520,7 +1558,7 @@ public class EnemyController : MonoBehaviour
             if (bleedTick <= 0f)
             {
                 bleedTick = 0.5f;
-                TakeDamage(bleedDps * 0.5f);
+                TakeDamage(bleedDps * 0.5f * DotMult);
                 if (isDead) return;
             }
         }
@@ -1531,7 +1569,7 @@ public class EnemyController : MonoBehaviour
             if (burnTick <= 0f)
             {
                 burnTick = 0.5f;
-                TakeDamage(burnDps * 0.5f);
+                TakeDamage(burnDps * 0.5f * DotMult);
                 if (isDead) return;
             }
         }

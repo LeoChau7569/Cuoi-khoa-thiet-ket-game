@@ -271,7 +271,7 @@ public class ChestSystem : MonoBehaviour
             {
                 bool skipArcanaRoll = weaponRoll.isArcana;
                 StartCoroutine(ChestWeaponRollUI.Play(canvasRoot, weaponRoll, ChestWeaponLibrary.ReelFillers(),
-                    () => ContinueOpenChest(skipArcanaRoll)));
+                    () => AfterWeaponRoll(canvasRoot, weaponRoll, skipArcanaRoll)));
                 return;
             }
         }
@@ -308,9 +308,25 @@ public class ChestSystem : MonoBehaviour
             }
         }
 
+        // Vũ khí rương MỚI mà đã đủ ô: để người chơi chọn vũ khí thường để đổi (xử lý sau màn quay)
+        if (!roll.isUpgrade && !mgr.HasFreeSlot)
+        {
+            roll.needsSwap = true;
+            return roll;
+        }
+
         mgr.AddOrUpgrade(roll.def.data);
         GameLibrary.RecordUpgrade(roll.def.displayName + " (Lv." + roll.level + ")", "[Rương] " + roll.def.displayName);
         return roll;
+    }
+
+    private void AfterWeaponRoll(Transform canvasRoot, ChestRoll roll, bool skipArcanaRoll)
+    {
+        SpecialWeaponManager mgr = SpecialWeaponManager.Instance;
+        if (roll != null && roll.needsSwap && mgr != null && roll.def != null)
+            StartCoroutine(WeaponSwapUI.Play(canvasRoot, mgr, roll.def, accepted => ContinueOpenChest(skipArcanaRoll)));
+        else
+            ContinueOpenChest(skipArcanaRoll);
     }
 
     private void ContinueOpenChest(bool skipArcanaRoll)
@@ -470,7 +486,7 @@ public class ChestSystem : MonoBehaviour
     private int RollItemCount()
     {
         float roll = Random.Range(0f, 100f);
-        float bonusLuck = PlayerProgressStore.SelectedCharacterIndex == 2 ? 12f : 0f;
+        float bonusLuck = CharacterCatalog.Selected.chestLuck;
         if (roll < (60f - bonusLuck)) return 1;
         if (roll < 90f) return 3;
         return Random.Range(5, 7);

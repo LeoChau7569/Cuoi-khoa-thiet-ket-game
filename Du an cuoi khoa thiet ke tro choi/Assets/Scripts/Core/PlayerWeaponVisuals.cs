@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public class PlayerWeaponVisuals : MonoBehaviour
 {
@@ -127,6 +127,12 @@ public class PlayerWeaponVisuals : MonoBehaviour
 
     private void UpdateEquippedGunSprite()
     {
+        // Nhân vật không dùng súng (kiếm chém / chỉ vũ khí đặc biệt) thì ẩn khẩu súng trên người
+        if (gunRenderer != null)
+        {
+            bool showGun = CharacterCatalog.UsesStandardWeaponCards;
+            if (gunRenderer.enabled != showGun) gunRenderer.enabled = showGun;
+        }
         if (WeaponManager.Instance == null || WeaponManager.Instance.equippedWeapons == null) return;
 
         GunTier detectedTier = GunTier.Basic;

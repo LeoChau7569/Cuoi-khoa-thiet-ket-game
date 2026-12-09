@@ -137,8 +137,8 @@ public static class GameSetupBuilder
 
         d.songTia = Asset<ArcanaData>(DataDir + "/Arcana_SongTia.asset", a => { a.arcanaId = "SongTia"; a.arcanaName = "Song Tia Tối Thượng"; a.description = "Thêm 1 tia đạn. Nguyên liệu tiến hóa Đại Pháo."; a.effectType = ArcanaEffectType.DoubleProjectile; a.icon = LoadSprite("Assets/Sprite/UI/icon_attack.png"); });
         d.huyetKhe = Asset<ArcanaData>(DataDir + "/Arcana_HuyetKhe.asset", a => { a.arcanaId = "HuyetKhe"; a.arcanaName = "Huyết Khế"; a.description = "Chí mạng và hút máu khi hạ quái."; a.effectType = ArcanaEffectType.VampirismCrit; a.icon = LoadSprite("Assets/Sprite/UI/icon_maxhp.png"); });
-        d.thanToc = Asset<ArcanaData>(DataDir + "/Arcana_ThanToc.asset", a => { a.arcanaId = "ThanToc"; a.arcanaName = "Thần Tốc"; a.description = "+25% tốc độ di chuyển."; a.effectType = ArcanaEffectType.SwiftFoot; a.icon = LoadSprite("Assets/Sprite/UI/icon_speed.png"); });
-        d.lienXa = Asset<ArcanaData>(DataDir + "/Arcana_LienXa.asset", a => { a.arcanaId = "LienXa"; a.arcanaName = "Liên Xạ"; a.description = "+22% tốc độ bắn."; a.effectType = ArcanaEffectType.RapidFire; a.icon = LoadSprite("Assets/Sprite/UI/icon_magnet.png"); });
+        d.thanToc = Asset<ArcanaData>(DataDir + "/Arcana_ThanToc.asset", a => { a.arcanaId = "ThanToc"; a.arcanaName = "Thần Tốc"; a.description = "+22% tốc độ di chuyển."; a.effectType = ArcanaEffectType.SwiftFoot; a.icon = LoadSprite("Assets/Sprite/UI/icon_speed.png"); });
+        d.lienXa = Asset<ArcanaData>(DataDir + "/Arcana_LienXa.asset", a => { a.arcanaId = "LienXa"; a.arcanaName = "Liên Xạ"; a.description = "+30% tốc độ bắn."; a.effectType = ArcanaEffectType.RapidFire; a.icon = LoadSprite("Assets/Sprite/UI/icon_magnet.png"); });
 
         var ranged = AssetDatabase.LoadAssetAtPath<RangedAttackConfig>("Assets/Config/RangedAttackConfig.asset");
         var melee = AssetDatabase.LoadAssetAtPath<MeleeAttackConfig>("Assets/Config/MeleeConfig.asset");

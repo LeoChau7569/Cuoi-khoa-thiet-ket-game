@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>Phần mở rộng của menu chính: màn chọn trước trận (nhân vật/map/arcana), Thư viện, mã Konami.</summary>
@@ -170,12 +171,6 @@ public partial class MainMenuController
     private GameObject loadoutOverlay;
     private RectTransform loadoutBody;
 
-    private static readonly string[] CharNames = { "Pháp Sư Áo Xanh", "Sát Thủ Bóng Đêm" };
-    private static readonly string[] CharHints =
-    {
-        "Chắc tay, dễ làm quen  •  Lửa & Thánh",
-        "Nhanh tay, hiểm hóc  •  Độc & Chảy máu"
-    };
     private static readonly string[] MapNames = { "Hầm Ngục Cổ", "Hang Dung Nham" };
 
     private void OpenLoadoutScreen()
@@ -208,29 +203,25 @@ public partial class MainMenuController
         });
     }
 
+    private GameObject charTooltip;
+
     private void RebuildLoadout()
     {
         ClearChildren(loadoutBody);
+        charTooltip = null;
+        Color32 gold = new Color32(255, 224, 92, 255);
 
-        // --- Nhân vật ---
-        CreateText(loadoutBody, "L_Char", "NHÂN VẬT", 18f, FontStyles.Bold, new Color32(255, 224, 92, 255),
-            new Vector2(0f, 200f), new Vector2(860f, 26f), TextAlignmentOptions.Center);
-        for (int i = 0; i < 2; i++)
-        {
-            int idx = i;
-            bool unlocked = PlayerProgressStore.IsCharacterUnlocked(idx);
-            bool sel = unlocked && PlayerProgressStore.SelectedCharacterIndex == idx;
-            Button b = CreatePixelButton(loadoutBody, "Char_" + i,
-                (sel ? "[CHỌN] " : "") + CharNames[i] + "\n<size=78%>" + CharHints[i] + "</size>",
-                sel ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral,
-                new Vector2(i == 0 ? -222f : 222f, 148f), new Vector2(430f, 64f), 15f, out _);
-            b.interactable = unlocked;
-            b.onClick.AddListener(() => { PlayerProgressStore.SelectedCharacterIndex = idx; RebuildLoadout(); });
-        }
+        // --- Nhân vật: chân dung + vũ khí khởi đầu; chỉ số hiện khi rê chuột ---
+        CreateText(loadoutBody, "L_Char", "NHÂN VẬT  (rê chuột để xem chi tiết)", 17f, FontStyles.Bold, gold,
+            new Vector2(0f, 206f), new Vector2(860f, 24f), TextAlignmentOptions.Center);
+        const float cw = 168f, gap = 10f;
+        float startX = -((CharacterCatalog.Count * cw + (CharacterCatalog.Count - 1) * gap) * 0.5f) + cw * 0.5f;
+        for (int i = 0; i < CharacterCatalog.Count; i++)
+            BuildCharacterCard(i, new Vector2(startX + i * (cw + gap), 118f), new Vector2(cw, 148f));
 
         // --- Map ---
-        CreateText(loadoutBody, "L_Map", "MAP", 18f, FontStyles.Bold, new Color32(255, 224, 92, 255),
-            new Vector2(0f, 90f), new Vector2(860f, 26f), TextAlignmentOptions.Center);
+        CreateText(loadoutBody, "L_Map", "MAP", 17f, FontStyles.Bold, gold,
+            new Vector2(0f, 28f), new Vector2(860f, 24f), TextAlignmentOptions.Center);
         for (int i = 0; i < 2; i++)
         {
             int idx = i;
@@ -238,13 +229,13 @@ public partial class MainMenuController
             Button b = CreatePixelButton(loadoutBody, "Map_" + i,
                 (sel ? "[CHỌN] " : "") + "Map " + (i + 1) + ": " + MapNames[i],
                 sel ? PixelButtonStyle.EmeraldSuccess : PixelButtonStyle.SlateNeutral,
-                new Vector2(i == 0 ? -222f : 222f, 44f), new Vector2(430f, 52f), 16f, out _);
+                new Vector2(i == 0 ? -222f : 222f, -8f), new Vector2(430f, 42f), 15f, out _);
             b.onClick.AddListener(() => { PlayerProgressStore.SelectedMapIndex = idx; RebuildLoadout(); });
         }
 
         // --- Arcana khởi đầu ---
-        CreateText(loadoutBody, "L_Arc", "ARCANA KHỞI ĐẦU (tùy chọn)", 18f, FontStyles.Bold, new Color32(255, 224, 92, 255),
-            new Vector2(0f, -10f), new Vector2(860f, 26f), TextAlignmentOptions.Center);
+        CreateText(loadoutBody, "L_Arc", "ARCANA KHỞI ĐẦU (tùy chọn)", 17f, FontStyles.Bold, gold,
+            new Vector2(0f, -46f), new Vector2(860f, 24f), TextAlignmentOptions.Center);
 
         List<ArcanaCardConfig> deck = GetSanitizedArcanaDeck();
         string eq = PlayerProgressStore.EquippedArcanaId;
@@ -252,7 +243,7 @@ public partial class MainMenuController
 
         Button noneBtn = CreatePixelButton(loadoutBody, "Arc_None", (none ? "[CHỌN] " : "") + "Không mang",
             none ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral,
-            new Vector2(-352f, -62f), new Vector2(168f, 64f), 14f, out _);
+            new Vector2(-352f, -88f), new Vector2(168f, 54f), 14f, out _);
         noneBtn.onClick.AddListener(() => { PlayerProgressStore.EquippedArcanaId = ""; RebuildLoadout(); });
 
         string desc = none ? "Không mang thẻ: +30% vàng thưởng." : "";
@@ -266,19 +257,128 @@ public partial class MainMenuController
             Button b = CreatePixelButton(loadoutBody, "Arc_" + i,
                 (isEq ? "[CHỌN] " : (unlocked ? "" : "[KHÓA] ")) + card.title,
                 isEq ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral,
-                new Vector2(-176f + i * 176f, -62f), new Vector2(168f, 64f), 13f, out _);
+                new Vector2(-176f + i * 176f, -88f), new Vector2(168f, 54f), 13f, out _);
             b.interactable = unlocked;
             string id = card.arcanaId;
             if (unlocked) b.onClick.AddListener(() => { PlayerProgressStore.EquippedArcanaId = id; RebuildLoadout(); });
         }
 
-        CreateText(loadoutBody, "L_ArcDesc", desc, 13.5f, FontStyles.Bold, new Color32(195, 210, 232, 255),
-            new Vector2(0f, -122f), new Vector2(860f, 50f), TextAlignmentOptions.Center);
+        CreateText(loadoutBody, "L_ArcDesc", desc, 13f, FontStyles.Bold, new Color32(195, 210, 232, 255),
+            new Vector2(0f, -140f), new Vector2(860f, 40f), TextAlignmentOptions.Center);
 
         CreateText(loadoutBody, "L_Hint",
             "Arcana khóa sẽ mở khi tìm thấy trong Rương lúc đang chơi.",
             12f, FontStyles.Bold, new Color32(160, 175, 200, 255),
-            new Vector2(0f, -176f), new Vector2(860f, 24f), TextAlignmentOptions.Center);
+            new Vector2(0f, -184f), new Vector2(860f, 22f), TextAlignmentOptions.Center);
+    }
+
+    /// <summary>Thẻ nhân vật: chân dung ở trên, tên, rồi hình đạn / đòn của vũ khí khởi đầu bên dưới. Chỉ số hiện trong tooltip khi rê chuột.</summary>
+    private void BuildCharacterCard(int idx, Vector2 pos, Vector2 size)
+    {
+        CharacterCatalog.Info ci = CharacterCatalog.Get(idx);
+        bool unlocked = PlayerProgressStore.IsCharacterUnlocked(idx);
+        bool sel = unlocked && PlayerProgressStore.SelectedCharacterIndex == idx;
+
+        Button card = CreatePixelButton(loadoutBody, "Char_" + idx, "",
+            sel ? PixelButtonStyle.GoldPrimary : PixelButtonStyle.SlateNeutral, pos, size, 12f, out TextMeshProUGUI emptyLabel);
+        if (emptyLabel != null) emptyLabel.gameObject.SetActive(false);
+        card.interactable = unlocked;
+        card.onClick.AddListener(() => { PlayerProgressStore.SelectedCharacterIndex = idx; RebuildLoadout(); });
+        Transform root = card.transform;
+
+        // Chân dung
+        Sprite portrait = CharacterArt.Portrait(idx);
+        GameObject pObj = new GameObject("Portrait", typeof(RectTransform));
+        pObj.transform.SetParent(root, false);
+        RectTransform prt = pObj.GetComponent<RectTransform>();
+        prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 1f);
+        prt.pivot = new Vector2(0.5f, 1f);
+        prt.anchoredPosition = new Vector2(0f, -8f);
+        prt.sizeDelta = new Vector2(84f, 84f);
+        Image pImg = pObj.AddComponent<Image>();
+        pImg.sprite = portrait;
+        pImg.preserveAspect = true;
+        pImg.raycastTarget = false;
+        pImg.enabled = portrait != null;
+
+        // Tên
+        TextMeshProUGUI nameTxt = CreateText(root, "Name", (sel ? "[CHỌN] " : "") + ci.name, 12.5f, FontStyles.Bold, Color.white,
+            Vector2.zero, new Vector2(size.x - 8f, 20f), TextAlignmentOptions.Center);
+        RectTransform nrt = nameTxt.rectTransform;
+        nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 1f);
+        nrt.pivot = new Vector2(0.5f, 1f);
+        nrt.anchoredPosition = new Vector2(0f, -96f);
+        nameTxt.raycastTarget = false;
+        nameTxt.enableAutoSizing = true; nameTxt.fontSizeMin = 9f; nameTxt.fontSizeMax = 12.5f;
+
+        // Vũ khí khởi đầu (hình đạn / đòn)
+        CharacterArt.WeaponIcon wi = CharacterArt.StartWeapon(idx);
+        GameObject wObj = new GameObject("StartWeapon", typeof(RectTransform));
+        wObj.transform.SetParent(root, false);
+        RectTransform wrt = wObj.GetComponent<RectTransform>();
+        wrt.anchorMin = wrt.anchorMax = new Vector2(0.5f, 0f);
+        wrt.pivot = new Vector2(0.5f, 0f);
+        wrt.anchoredPosition = new Vector2(-34f, 6f);
+        wrt.sizeDelta = wi.size;
+        wrt.localRotation = Quaternion.Euler(0f, 0f, wi.rotation);
+        Image wImg = wObj.AddComponent<Image>();
+        wImg.sprite = wi.sprite;
+        wImg.color = wi.color;
+        wImg.preserveAspect = true;
+        wImg.raycastTarget = false;
+        wImg.enabled = wi.sprite != null;
+
+        TextMeshProUGUI wTxt = CreateText(root, "StartWeaponName", ci.startWeaponName, 11f, FontStyles.Bold, new Color32(255, 235, 170, 255),
+            Vector2.zero, new Vector2(100f, 24f), TextAlignmentOptions.MidlineLeft);
+        RectTransform wtr = wTxt.rectTransform;
+        wtr.anchorMin = wtr.anchorMax = new Vector2(0.5f, 0f);
+        wtr.pivot = new Vector2(0f, 0f);
+        wtr.anchoredPosition = new Vector2(-14f, 6f);
+        wTxt.raycastTarget = false;
+        wTxt.enableAutoSizing = true; wTxt.fontSizeMin = 8f; wTxt.fontSizeMax = 11f;
+
+        // Tooltip khi rê chuột
+        EventTrigger trig = card.gameObject.AddComponent<EventTrigger>();
+        var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+        enter.callback.AddListener(_ => ShowCharacterTooltip(idx, pos));
+        trig.triggers.Add(enter);
+        var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+        exit.callback.AddListener(_ => HideCharacterTooltip());
+        trig.triggers.Add(exit);
+    }
+
+    private void ShowCharacterTooltip(int idx, Vector2 cardPos, RectTransform parent = null, float y = 6f)
+    {
+        HideCharacterTooltip();
+        CharacterCatalog.Info ci = CharacterCatalog.Get(idx);
+
+        charTooltip = new GameObject("CharTooltip", typeof(RectTransform));
+        charTooltip.transform.SetParent(parent != null ? parent : loadoutBody, false);
+        RectTransform rt = charTooltip.GetComponent<RectTransform>();
+        rt.sizeDelta = new Vector2(380f, 112f);
+        rt.anchoredPosition = new Vector2(Mathf.Clamp(cardPos.x, -250f, 250f), y);
+        Image bg = charTooltip.AddComponent<Image>();
+        bg.color = new Color(0.04f, 0.05f, 0.09f, 0.97f);
+        bg.raycastTarget = false;
+        Outline ol = charTooltip.AddComponent<Outline>();
+        ol.effectColor = new Color(1f, 0.85f, 0.35f, 1f);
+        ol.effectDistance = new Vector2(2f, -2f);
+
+        string body = "<b><color=#FFE05C>" + ci.name + "</color></b>  •  " + ci.hint
+            + "\nĐòn cơ bản: " + ci.basicAttackText
+            + "\nVũ khí khởi đầu: " + ci.startWeaponName
+            + "\n" + ci.passiveNote;
+        TextMeshProUGUI txt = CreateText(charTooltip.transform, "Text", body, 13f, FontStyles.Normal, Color.white,
+            Vector2.zero, new Vector2(360f, 96f), TextAlignmentOptions.Left);
+        txt.raycastTarget = false;
+        txt.textWrappingMode = TextWrappingModes.Normal;
+        charTooltip.transform.SetAsLastSibling();
+    }
+
+    private void HideCharacterTooltip()
+    {
+        if (charTooltip != null) Destroy(charTooltip);
+        charTooltip = null;
     }
 
     // ====================== THƯ VIỆN ======================
