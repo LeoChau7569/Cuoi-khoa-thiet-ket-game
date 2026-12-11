@@ -187,8 +187,7 @@ public partial class MainMenuController : MonoBehaviour
         };
         if (inspectorIcon != null) return inspectorIcon;
         if (fallback != null) return fallback;
-        return PlayerProgressStore.GetCachedArcanaIcon(norm);
-    }
+return PlayerProgressStore.GetCachedArcanaIcon(norm) ?? ArtLookup.Try("Arcana", norm);    }
 
     private List<ArcanaCardConfig> GetSanitizedArcanaDeck()
     {

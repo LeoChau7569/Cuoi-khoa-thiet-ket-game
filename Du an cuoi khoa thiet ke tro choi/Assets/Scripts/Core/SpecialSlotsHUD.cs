@@ -182,9 +182,10 @@ public class SpecialSlotsHUD : MonoBehaviour
     {
         Color col = a.data.color;
         s.frame.color = chest ? new Color(1f, 0.78f, 0.25f, 0.95f) : new Color(col.r * 0.6f, col.g * 0.6f, col.b * 0.6f, 0.95f);
-        Sprite sp = a.data.icon != null ? a.data.icon : SpecialFx.Circle;
-        s.icon.sprite = sp;
-        s.icon.color = a.data.icon != null ? Color.white : col;
+Sprite sp = a.data.icon != null ? a.data.icon : ArtLookup.Try("SpecialWeapons", a.data.kind.ToString());
+bool hasIcon = sp != null;
+s.icon.sprite = hasIcon ? sp : SpecialFx.Circle;
+s.icon.color = hasIcon ? Color.white : col;
         s.icon.enabled = true;
         s.level.color = Color.white;
         s.level.text = a.level >= a.data.maxLevel ? "MAX" : "Lv" + a.level;

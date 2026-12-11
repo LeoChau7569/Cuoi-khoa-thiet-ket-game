@@ -230,7 +230,7 @@ MonoBehaviour:
   mainTitle: LAST STAND
   subTitle: SURVIVE THE NIGHTFALL
   versionLabel: v1.0.0
-  backgroundSprite: {fileID: -3249663726924423456, guid: f7066f339617b174bbcca4e76b46bfbf, type: 3}
+  backgroundSprite: {fileID: 8999863512469678568, guid: d08427b9057ea1844a0c69a2e0b13874, type: 3}
   backgroundTint: {r: 1, g: 1, b: 1, a: 1}
   preserveBackgroundAspect: 0
   heroMoveFrames:
