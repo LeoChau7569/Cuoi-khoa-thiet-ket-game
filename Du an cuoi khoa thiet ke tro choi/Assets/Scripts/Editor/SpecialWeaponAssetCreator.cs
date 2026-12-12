@@ -1,8 +1,8 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>Menu: Survivor2D > Create Default Special Weapons. Tạo sẵn 10 asset với chỉ số mẫu (không ghi đè nếu đã có).</summary>
+/// <summary>Menu: Survivor2D > Create Default Special Weapons. Tạo sẵn 11 asset với chỉ số mẫu (không ghi đè nếu đã có).</summary>
 public static class SpecialWeaponAssetCreator
 {
     private const string Folder = "Assets/Data/SpecialWeapons";
@@ -103,6 +103,16 @@ public static class SpecialWeaponAssetCreator
             d.color = new Color(1f, 0.45f, 0.1f);
             d.baseDamage = 6f; d.baseCooldown = 0.25f; d.baseRadius = 0.9f;
             d.radiusPerLevel = 0.08f; d.countEveryNLevels = 0; d.cooldownReductionPerLevel = 0f;
+        });
+
+        Make("Slash", d =>
+        {
+            d.weaponName = "Chém Quét";
+            d.description = "Chém cận chiến hình quạt về phía quái gần nhất, đẩy lùi quái.";
+            d.kind = SpecialWeaponKind.Slash;
+            d.color = new Color(0.9f, 0.95f, 1f);
+            d.baseDamage = 24f; d.baseCooldown = 1.1f; d.baseRadius = 2.6f; d.baseCount = 1;
+            d.damagePerLevel = 0.25f; d.radiusPerLevel = 0.07f; d.countEveryNLevels = 3;
         });
 
         AssetDatabase.SaveAssets();

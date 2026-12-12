@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90c65bd2c28bbba44bf458dc827a007f, type: 3}
+  m_Name: Mine
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialWeaponData
+  weaponName: "M\xECn N\u1ED5"
+  description: "R\u1EA3i m\xECn t\u1EA1i ch\u1ED7 \u0111\u1EE9ng, n\u1ED5 di\u1EC7n
+    r\u1ED9ng khi qu\xE1i \u0111\u1EBFn g\u1EA7n."
+  icon: {fileID: 0}
+  kind: 7
+  maxLevel: 5
+  color: {r: 0.95, g: 0.75, b: 0.3, a: 1}
+  visualPrefab: {fileID: 0}
+  baseDamage: 40
+  baseCooldown: 2.2
+  baseRadius: 2
+  baseCount: 3
+  baseSpeed: 180
+  damagePerLevel: 0.25
+  radiusPerLevel: 0.08
+  countEveryNLevels: 2
+  cooldownReductionPerLevel: 0.06

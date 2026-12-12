@@ -24,6 +24,7 @@ namespace TopDownCharacter2D.Controllers
         /// <param name="value"> The value of the input </param>
         public void OnMove(InputValue value)
         {
+            Debug.Log($"OnMove received: {value.Get<Vector2>()}");
             Vector2 moveInput = value.Get<Vector2>().normalized;
             OnMoveEvent.Invoke(moveInput);
         }

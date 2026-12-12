@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 using Random = UnityEngine.Random;
 
 [Serializable]
@@ -10,6 +11,9 @@ public class MapThemeConfig
     public Color cameraBackgroundColor = new Color(0.10f, 0.14f, 0.10f, 1f);
     [Tooltip("Kéo thẳng tấm ảnh nền vuông (Sprite) của map này vào đây")]
     public Sprite groundSprite;
+    [Tooltip("Màu nhân lên ô nền (2 màu xen kẽ tạo hiệu ứng bàn cờ)")]
+    public Color groundTint = Color.white;
+    public Color groundAltTint = new Color(0.93f, 0.93f, 0.93f, 1f);
     [Tooltip("4 ảnh vật trang trí của map này")]
     public Sprite[] propSprites = new Sprite[4];
 }
@@ -29,7 +33,13 @@ public class FixedMapManager : MonoBehaviour
     [SerializeField] private float playerEdgePadding = 0.65f;
     [SerializeField] private float outerVisualMargin = 28f;
 
+    [Header("Map vẽ tay bằng Tilemap (xem Tile Palette 'Palette_Dungeon')")]
+    [Tooltip("Tilemap 'Ground_Tilemap_Painted'. Nếu bạn đã vẽ ít nhất 1 ô lên đó thì game dùng MAP VẼ TAY (biên = vùng đã vẽ) thay cho sàn tự sinh.")]
+    [SerializeField] private Tilemap paintedGround;
+
     [Header("Mật độ vật trang trí (Dày đặc nhưng cân đối)")]
+    [Tooltip("Mặc định TẮT: map chỉ là sàn dungeon trơn, không có vật trang trí. Bật lên để rải trụ / khối tường ngẫu nhiên.")]
+    [SerializeField] private bool scatterProps = false;
     [SerializeField] private int propCount = 280;
     [SerializeField] private float minSpacingBetweenProps = 2.3f;
     [SerializeField] private float clearRadiusAroundCenter = 5.5f;
@@ -37,6 +47,9 @@ public class FixedMapManager : MonoBehaviour
 
     [Header("Cấu hình 5 Map (0 -> 4)")]
     [SerializeField] private MapThemeConfig[] mapConfigs = new MapThemeConfig[5];
+
+    public Vector2 MapCenter { get; private set; }
+    public bool UsingPaintedMap { get; private set; }
 
     public Vector2 MinBounds { get; private set; }
     public Vector2 MaxBounds { get; private set; }
@@ -63,7 +76,9 @@ public class FixedMapManager : MonoBehaviour
         if (p != null)
         {
             playerTransform = p.transform;
-            playerTransform.position = Vector3.zero;
+            playerTransform.position = new Vector3(MapCenter.x, MapCenter.y, 0f);
+            PlayerSpawnPoint spawnMark = FindFirstObjectByType<PlayerSpawnPoint>();
+            if (spawnMark != null) playerTransform.position = new Vector3(spawnMark.transform.position.x, spawnMark.transform.position.y, 0f);
             if (p.GetComponent<PlayerOverheadHealthBar>() == null)
                 p.AddComponent<PlayerOverheadHealthBar>();
         }
@@ -194,8 +209,33 @@ public class FixedMapManager : MonoBehaviour
         if (Camera.main != null && theme != null)
             Camera.main.backgroundColor = theme.cameraBackgroundColor;
 
+        // ── Map vẽ tay: có ô nào được vẽ trên Ground_Tilemap_Painted thì dùng nó ──
+        bool painted = paintedGround != null && paintedGround.GetUsedTilesCount() > 0;
+        UsingPaintedMap = painted;
+        if (paintedGround != null)
+        {
+            Transform paintedGrid = paintedGround.transform.parent != null ? paintedGround.transform.parent : paintedGround.transform;
+            paintedGrid.gameObject.SetActive(painted);
+        }
+
+        if (painted)
+        {
+            paintedGround.CompressBounds();
+            paintedGround.gameObject.name = "Ground_Tilemap";   // CameraFollow / WaveDirector tìm theo tên này
+            Bounds lb = paintedGround.localBounds;
+            Vector3 wmin = paintedGround.transform.TransformPoint(lb.min);
+            Vector3 wmax = paintedGround.transform.TransformPoint(lb.max);
+            MinBounds = new Vector2(Mathf.Min(wmin.x, wmax.x), Mathf.Min(wmin.y, wmax.y));
+            MaxBounds = new Vector2(Mathf.Max(wmin.x, wmax.x), Mathf.Max(wmin.y, wmax.y));
+            MapCenter = (MinBounds + MaxBounds) * 0.5f;
+            BuildBoundaryWalls((MaxBounds.x - MinBounds.x) * 0.5f, (MaxBounds.y - MinBounds.y) * 0.5f);
+            if (scatterProps) ScatterDenseBalancedProps(theme, (MaxBounds.x - MinBounds.x) * 0.5f, (MaxBounds.y - MinBounds.y) * 0.5f);
+            return;
+        }
+
         float halfW = mapWidth * 0.5f;
         float halfH = mapHeight * 0.5f;
+        MapCenter = Vector2.zero;
         MinBounds = new Vector2(-halfW, -halfH);
         MaxBounds = new Vector2(halfW, halfH);
 
@@ -205,8 +245,8 @@ public class FixedMapManager : MonoBehaviour
         // Dựng tường chặn ngay sát mép map chính
         BuildBoundaryWalls(halfW, halfH);
 
-        // Rải vật trang trí dày đặc trong khu vực chơi
-        ScatterDenseBalancedProps(theme, halfW, halfH);
+        // Vật trang trí chỉ rải khi bật scatterProps (mặc định tắt = sàn dungeon trơn)
+        if (scatterProps) ScatterDenseBalancedProps(theme, halfW, halfH);
     }
 
     private void BuildTiledGroundFromSprite(Sprite groundSp, float visualHalfW, float visualHalfH)
@@ -214,38 +254,15 @@ public class FixedMapManager : MonoBehaviour
         if (groundContainer != null)
             Destroy(groundContainer.gameObject);
 
-        GameObject root = new GameObject("Map_TiledGround");
-        root.transform.SetParent(transform, false);
-        groundContainer = root.transform;
+        MapThemeConfig th = (mapConfigs != null && mapConfigs.Length > 0)
+            ? mapConfigs[Mathf.Clamp(PlayerProgressStore.SelectedMapIndex, 0, mapConfigs.Length - 1)] : null;
+        Sprite border = null;   // sàn trơn, không viền trang trí
 
-        if (groundSp == null) return;
-
-        float tileSize = Mathf.Max(2f, groundTileWorldSize);
-        int cols = Mathf.CeilToInt((visualHalfW * 2f) / tileSize);
-        int rows = Mathf.CeilToInt((visualHalfH * 2f) / tileSize);
-
-        float spriteW = groundSp.rect.width / groundSp.pixelsPerUnit;
-        float spriteH = groundSp.rect.height / groundSp.pixelsPerUnit;
-        float scaleX = spriteW > 0.001f ? tileSize / spriteW : 1f;
-        float scaleY = spriteH > 0.001f ? tileSize / spriteH : 1f;
-
-        float startX = -(cols * tileSize) * 0.5f + tileSize * 0.5f;
-        float startY = -(rows * tileSize) * 0.5f + tileSize * 0.5f;
-
-        for (int r = 0; r < rows; r++)
-        {
-            for (int c = 0; c < cols; c++)
-            {
-                GameObject tileObj = new GameObject($"Ground_{c}_{r}");
-                tileObj.transform.SetParent(groundContainer, false);
-                tileObj.transform.position = new Vector3(startX + c * tileSize, startY + r * tileSize, 0f);
-                tileObj.transform.localScale = new Vector3(scaleX, scaleY, 1f);
-
-                SpriteRenderer sr = tileObj.AddComponent<SpriteRenderer>();
-                sr.sprite = groundSp;
-                sr.sortingOrder = -20;
-            }
-        }
+        // Hệ thống Grid + Tilemap thật (xem TilemapGround.cs)
+        groundContainer = TilemapGround.Build(transform, groundSp, border,
+            MinBounds, MaxBounds, outerVisualMargin,
+            th != null ? th.groundTint : Color.white,
+            th != null ? th.groundAltTint : new Color(0.93f, 0.93f, 0.93f, 1f));
     }
 
     private void BuildBoundaryWalls(float halfW, float halfH)
@@ -259,10 +276,10 @@ public class FixedMapManager : MonoBehaviour
 
         float thickness = 4f;
         float edgeOffset = 0.2f; // Cho phép Player áp sát mép map
-        CreateWallBox("Wall_Top", new Vector2(0f, halfH + edgeOffset + thickness * 0.5f), new Vector2(halfW * 2f + thickness * 2f, thickness));
-        CreateWallBox("Wall_Bottom", new Vector2(0f, -halfH - edgeOffset - thickness * 0.5f), new Vector2(halfW * 2f + thickness * 2f, thickness));
-        CreateWallBox("Wall_Left", new Vector2(-halfW - edgeOffset - thickness * 0.5f, 0f), new Vector2(thickness, halfH * 2f + thickness * 2f));
-        CreateWallBox("Wall_Right", new Vector2(halfW + edgeOffset + thickness * 0.5f, 0f), new Vector2(thickness, halfH * 2f + thickness * 2f));
+        CreateWallBox("Wall_Top", MapCenter + new Vector2(0f, halfH + edgeOffset + thickness * 0.5f), new Vector2(halfW * 2f + thickness * 2f, thickness));
+        CreateWallBox("Wall_Bottom", MapCenter + new Vector2(0f, -halfH - edgeOffset - thickness * 0.5f), new Vector2(halfW * 2f + thickness * 2f, thickness));
+        CreateWallBox("Wall_Left", MapCenter + new Vector2(-halfW - edgeOffset - thickness * 0.5f, 0f), new Vector2(thickness, halfH * 2f + thickness * 2f));
+        CreateWallBox("Wall_Right", MapCenter + new Vector2(halfW + edgeOffset + thickness * 0.5f, 0f), new Vector2(thickness, halfH * 2f + thickness * 2f));
     }
 
     private void CreateWallBox(string wallName, Vector2 center, Vector2 size)

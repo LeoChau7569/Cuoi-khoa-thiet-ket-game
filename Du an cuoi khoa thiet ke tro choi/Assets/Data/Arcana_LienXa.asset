@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a6d73028eb4e754f823e62a28920a9f, type: 3}
+  m_Name: Arcana_LienXa
+  m_EditorClassIdentifier: Assembly-CSharp::ArcanaData
+  arcanaId: LienXa
+  arcanaName: "Li\xEAn X\u1EA1"
+  description: "+22% t\u1ED1c \u0111\u1ED9 b\u1EAFn."
+  icon: {fileID: 2626417677242750488, guid: 26ac9b4dce7969e4a8b37171fe944098, type: 3}
+  effectType: 4

@@ -317,6 +317,20 @@ MonoBehaviour:
   bonusDamage: 0
   moveSpeedMultiplier: 1
   fireRateMultiplier: 1
+  damageMultiplier: 1
+  projectileDamageMultiplier: 1
+  extraProjectiles: 0
+  pierceBonus: 0
+  critChance: 0
+  critDamageMultiplier: 1.75
+  areaMultiplier: 1
+  damageTakenMultiplier: 1
+  regenPerSecond: 0
+  pickupRadiusMultiplier: 1
+  burnPower: 1
+  chillPower: 1
+  shockBonus: 0.2
+  extraSpecialSlots: 0
   defaultDamageBonus: 5
   defaultFireRateBonus: 0.15
   defaultMoveSpeedBonus: 0.1
@@ -3222,6 +3236,83 @@ Tilemap:
     e31: 0
     e32: 0
     e33: 1
+--- !u!1001 &1269774792
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.78174
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.41555
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 356776127400718789, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 807888674288729642, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 807888674288729642, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2744170966132221604, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_Name
+      value: Player 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4494860934991056915, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -4.2697735
+      objectReference: {fileID: 0}
+    - target: {fileID: 4494860934991056915, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.4463562
+      objectReference: {fileID: 0}
+    - target: {fileID: 4494860934991056915, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -29.13537
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 07f92747f2f22be4691769eea3ed5089, type: 3}
 --- !u!1 &1309271859
 GameObject:
   m_ObjectHideFlags: 0
@@ -5406,3 +5497,4 @@ SceneRoots:
   - {fileID: 582443343}
   - {fileID: 1589199058}
   - {fileID: 1177246106}
+  - {fileID: 1269774792}

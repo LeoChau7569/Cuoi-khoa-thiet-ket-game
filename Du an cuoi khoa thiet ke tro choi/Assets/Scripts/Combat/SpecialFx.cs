@@ -13,6 +13,10 @@ public static class SpecialFx
         {
             if (circle != null) return circle;
 
+            // Ưu tiên sprite hình tròn giữ chỗ trong Assets/Resources/Placeholders (có thể thay bằng ảnh vẽ tay)
+            Sprite ph = Resources.Load<Sprite>("Placeholders/ph_circle");
+            if (ph != null) { circle = ph; return circle; }
+
             const int size = 64;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
@@ -36,6 +40,27 @@ public static class SpecialFx
         }
     }
 
+    /// <summary>Sprite hình khối giữ chỗ theo loại vũ khí (hoặc sprite riêng nếu data.visualSprite có giá trị).</summary>
+    public static Sprite ShapeFor(SpecialWeaponData data, Sprite fallback)
+    {
+        if (data == null) return fallback;
+        if (data.visualSprite != null) return data.visualSprite;
+        Sprite world = ArtLookup.Try("SpecialWeapons", data.kind + "_world");   // ảnh vẽ tay trong thế giới game
+        if (world != null) return world;
+        string n = null;
+        switch (data.kind)
+        {
+            case SpecialWeaponKind.OrbitShield: n = "ph_circle"; break;
+            case SpecialWeaponKind.Boomerang: n = "ph_diamond"; break;
+            case SpecialWeaponKind.Shuriken: n = "ph_star"; break;
+            case SpecialWeaponKind.Mine: n = "ph_square"; break;
+            case SpecialWeaponKind.Lance: n = "ph_bar"; break;
+        }
+        if (n == null) return fallback;
+        Sprite s = Resources.Load<Sprite>("Placeholders/" + n);
+        return s != null ? s : fallback;
+    }
+
     public static SpriteRenderer MakeCircle(string name, Color color, float diameter, int sortingOrder)
     {
         GameObject go = new GameObject(name);
@@ -56,7 +81,9 @@ public static class SpecialFx
             inst.name = name;
             return inst;
         }
-        return MakeCircle(name, data != null ? data.color : Color.white, diameter, sortingOrder).gameObject;
+        SpriteRenderer sr = MakeCircle(name, data != null ? data.color : Color.white, diameter, sortingOrder);
+        sr.sprite = ShapeFor(data, sr.sprite);
+        return sr.gameObject;
     }
 
     public static Color ElementColor(SpecialElement e)

@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -8,7 +8,7 @@ public class SceneTransitionManager : MonoBehaviour
     public static SceneTransitionManager Instance { get; private set; }
 
     public const string MainMenuSceneName = "MainMenu";
-    public const string GameplaySceneName = "SampleScene";
+    public const string GameplaySceneName = "GameTest";
 
     private Canvas transitionCanvas;
     private Image curtainImage;
@@ -46,6 +46,7 @@ public class SceneTransitionManager : MonoBehaviour
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode != LoadSceneMode.Single) return; // Scene phụ (vd. "Settings" nạp Additive) không được reset trận đấu
         HideCurtainImmediately();
         Time.timeScale = 1f;
         AudioListener.pause = false;
@@ -110,7 +111,7 @@ public class SceneTransitionManager : MonoBehaviour
         if (!Application.CanStreamedLevelBeLoaded(sceneName))
         {
             Time.timeScale = 1f;
-            SceneManager.LoadScene(sceneName);
+            SafeSceneLoader.Load(sceneName);
             return;
         }
         StartCoroutine(TransitionRoutine(sceneName));
@@ -134,7 +135,7 @@ public class SceneTransitionManager : MonoBehaviour
             yield return null;
 
             // Load đồng bộ 1 frame để tránh kẹt màn đen 10s do async stall trên Editor
-            SceneManager.LoadScene(targetSceneName);
+            SafeSceneLoader.Load(targetSceneName);
             yield return null;
         }
         finally

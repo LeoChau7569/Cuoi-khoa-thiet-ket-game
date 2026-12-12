@@ -87,21 +87,27 @@ public class PlayerOverheadHealthBar : MonoBehaviour
         fillRenderer.sortingOrder = 32;
     }
 
+    private CharacterSkin skin;
+
     private void UpdateBarPositionAndScale()
     {
         if (hpBarRoot == null) return;
+        if (skin == null) skin = GetComponent<CharacterSkin>();
 
-        // Khử scale của Player để thanh máu giữ nguyên kích thước chuẩn
-        float parentScaleY = Mathf.Max(0.01f, Mathf.Abs(transform.localScale.y));
-        float invScale = 1f / parentScaleY;
-        hpBarRoot.transform.localScale = new Vector3(invScale, invScale, 1f);
+        // Thanh máu là con của Player (không bị lật) -> đặt theo đỉnh đầu thật của sprite, tính bằng toạ độ thế giới
+        Vector3 ls = transform.lossyScale;
+        float sx = Mathf.Max(0.01f, Mathf.Abs(ls.x));
+        float sy = Mathf.Max(0.01f, Mathf.Abs(ls.y));
+        hpBarRoot.transform.localScale = new Vector3(1f / sx, 1f / sy, 1f);
 
-        // Đặt ngay phía trên đỉnh đầu nhân vật (kể cả khi ảnh 4x4 có khoảng trắng phía trên)
-        float headOffset = (spriteRenderer != null && spriteRenderer.bounds.size.y > 0.1f)
-            ? (spriteRenderer.bounds.extents.y * 0.72f + heightPadding) * invScale
-            : 0.95f * invScale;
+        float topY;
+        if (skin != null) topY = skin.HeadTopWorldY;
+        else if (spriteRenderer != null && spriteRenderer.enabled && spriteRenderer.bounds.size.y > 0.1f) topY = spriteRenderer.bounds.max.y;
+        else topY = transform.position.y + 0.9f;
 
-        hpBarRoot.transform.localPosition = new Vector3(0f, headOffset, 0f);
+        float worldY = topY + heightPadding;
+        hpBarRoot.transform.position = new Vector3(transform.position.x, worldY, transform.position.z);
+        hpBarRoot.transform.rotation = Quaternion.identity;
     }
 
     private void UpdateHpFill()

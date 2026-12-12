@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90c65bd2c28bbba44bf458dc827a007f, type: 3}
+  m_Name: Meteor
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialWeaponData
+  weaponName: "M\u01B0a Thi\xEAn Th\u1EA1ch"
+  description: "\u0110\xE1nh d\u1EA5u v\u1ECB tr\xED qu\xE1i, sau ch\u1ED1c l\xE1t
+    thi\xEAn th\u1EA1ch r\u01A1i n\u1ED5 di\u1EC7n r\u1ED9ng."
+  icon: {fileID: 0}
+  kind: 4
+  maxLevel: 5
+  color: {r: 1, g: 0.3, b: 0.25, a: 1}
+  visualPrefab: {fileID: 0}
+  baseDamage: 38
+  baseCooldown: 3.2
+  baseRadius: 1.9
+  baseCount: 1
+  baseSpeed: 180
+  damagePerLevel: 0.25
+  radiusPerLevel: 0.08
+  countEveryNLevels: 2
+  cooldownReductionPerLevel: 0.06

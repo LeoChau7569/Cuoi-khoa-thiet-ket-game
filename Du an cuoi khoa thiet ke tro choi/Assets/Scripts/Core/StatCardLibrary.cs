@@ -10,11 +10,14 @@ public class StatCard
     public string id;
     public string tag;                       // "ĐÁNH ĐỔI" (có cái giá), "CHỈ SỐ", "ĐẶC BIỆT", "NGUYÊN TỐ"...
     public string title;
+    public Func<int, string> titleByLevel;   // tiêu đề theo cấp kế tiếp (tuỳ chọn)
     public int maxStacks = 3;
     public StatCardIcon icon = StatCardIcon.Damage;
     public PixelArtUITheme.ItemRarityTier rarity = PixelArtUITheme.ItemRarityTier.CommonWhite;
     public Func<bool> isAvailable;           // điều kiện để thẻ được đưa ra (null = luôn được)
     public Action<PlayerStats> effect;
+
+    public string Title => titleByLevel != null ? titleByLevel(Stacks + 1) : title;
 
     public int Stacks => PlayerStats.Instance != null ? PlayerStats.Instance.GetCardStacks(id) : 0;
 
@@ -206,6 +209,7 @@ public static class StatCardLibrary
             effect = s => s.moveSpeedMultiplier = Mathf.Min(2f, s.moveSpeedMultiplier + 0.12f)
         });
 
+        SignatureUpgrades.AddCards(list);   // nâng cấp đặc trưng theo nhân vật
         return list;
     }
 }

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
@@ -37,7 +37,7 @@ public class PlayerHealth : MonoBehaviour
     {
         // Nguồn duy nhất cộng Max HP mua bằng vàng (không cộng trùng ở chỗ khác)
         float upgradedBonusHp = PlayerProgressStore.UpgradeHpLevel * PlayerProgressStore.HpPerLevel;
-        maxHp = baseMaxHp + upgradedBonusHp;
+        maxHp = baseMaxHp + upgradedBonusHp + CharacterCatalog.Selected.bonusHp;
         currentHp = maxHp;
 
         UpdateHealthUI();
@@ -291,13 +291,13 @@ public class PlayerHealth : MonoBehaviour
         PrepareSceneExitCleanly();
         AudioManager.Instance?.PlayConfirm();
         // LoadScene trực tiếp để không bao giờ bị kẹt coroutine Fade của SceneTransitionManager
-        UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenu");
+        SafeSceneLoader.Load("MainMenu");
     }
 
     public void RestartGame()
     {
         PrepareSceneExitCleanly();
         AudioManager.Instance?.PlayConfirm();
-        UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        SafeSceneLoader.Load(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
     }
 }

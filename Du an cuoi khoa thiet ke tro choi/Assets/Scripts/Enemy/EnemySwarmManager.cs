@@ -68,6 +68,7 @@ public class EnemySwarmManager : MonoBehaviour
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode != LoadSceneMode.Single) return; // Scene phụ (vd. "Settings" nạp Additive) không được reset trận đấu
         Time.timeScale = 1f;
         playerTransform = null;
         PlayerVelocity = Vector2.zero;

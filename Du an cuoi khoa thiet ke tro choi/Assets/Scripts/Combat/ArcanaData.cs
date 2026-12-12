@@ -2,11 +2,11 @@
 
 public enum ArcanaEffectType
 {
-    DoubleProjectile,   // Song Tia (+1 tia đạn)
-    PiercingShots,      // Đạn Xuyên
-    VampirismCrit,      // Huyết Khế (Hút máu & Chí mạng)
-    SwiftFoot,          // Thần Tốc (+25% Tốc độ di chuyển)
-    RapidFire,          // Liên Xạ (+22% Tốc độ bắn)
+    DoubleProjectile,   
+    PiercingShots,    
+    VampirismCrit,      
+    SwiftFoot,          // +25% Tốc độ di chuyển
+    RapidFire,          // +22% Tốc độ bắn
     UnlockTier2Evo      // Mở khóa tiến hóa cấp 2
 }
 

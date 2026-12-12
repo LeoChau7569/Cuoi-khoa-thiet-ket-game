@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -70,6 +70,12 @@ namespace MyPooler
             if (poolDictionary[tag].Count > 0)
             {
                 o = poolDictionary[tag].Dequeue();
+            }
+            else if ((o = FindRecyclable(tag)) != null)
+            {
+                // Game scripts often just SetActive(false) instead of calling ReturnToPool:
+                // reuse those inactive objects instead of instantiating new ones forever.
+                activeObjects[tag].Remove(o);
             }
             else
             {
@@ -147,10 +153,12 @@ namespace MyPooler
                     Debug.Log("Pool tag not found!");
                 return;
             }
-            activeObjects[tag].Remove(o);
+            if (o == null) return;
+            if (!activeObjects[tag].Remove(o) && poolDictionary[tag].Contains(o)) return; // already returned
             poolDictionary[tag].Enqueue(o);
             o.SetActive(false);
-            if(onResetPools != null) onResetPools -= o.GetComponent<IPooledObject>().DiscardToPool;
+            var pooled = o.GetComponent<IPooledObject>();
+            if (onResetPools != null && pooled != null) onResetPools -= pooled.DiscardToPool;
         }
 
         /// <summary>
@@ -169,7 +177,7 @@ namespace MyPooler
             List<GameObject> currentList = new List<GameObject>(activeObjects[tag]);
             foreach (GameObject go in currentList)
             {
-                go.GetComponent<IPooledObject>().DiscardToPool();
+                var po = go.GetComponent<IPooledObject>(); if (po != null) po.DiscardToPool();
             }
             currentList.Clear();
         }
@@ -180,6 +188,18 @@ namespace MyPooler
         public void ResetAllPools()
         {
             onResetPools?.Invoke();
+        }
+
+        GameObject FindRecyclable(string tag)
+        {
+            List<GameObject> list = activeObjects[tag];
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                GameObject c = list[i];
+                if (c == null) { list.RemoveAt(i); continue; }
+                if (!c.activeSelf) return c;
+            }
+            return null;
         }
 
         void CreatePools()

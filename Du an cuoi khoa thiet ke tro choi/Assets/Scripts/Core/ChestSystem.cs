@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -86,6 +86,7 @@ public class ChestSystem : MonoBehaviour
     {
         if (chestPanel != null)
         {
+            chestPanel.SetActive(true); // TMP chỉ khởi tạo đủ khi object đang active
             BuildConveyorSlotUI();
             chestPanel.SetActive(false);
         }
@@ -206,8 +207,13 @@ public class ChestSystem : MonoBehaviour
             rouletteText.alignment = TextAlignmentOptions.Center;
             rouletteText.fontSize = 24f;
             rouletteText.fontStyle = FontStyles.Bold;
-            rouletteText.outlineWidth = 0.24f;
-            rouletteText.outlineColor = Color.black;
+            if (rouletteText.fontSharedMaterial == null && TMP_Settings.defaultFontAsset != null)
+                rouletteText.font = TMP_Settings.defaultFontAsset;
+            if (rouletteText.gameObject.activeInHierarchy && rouletteText.fontSharedMaterial != null)
+            {
+                rouletteText.outlineWidth = 0.24f;
+                rouletteText.outlineColor = Color.black;
+            }
         }
 
         GameObject rowObj = new GameObject("MultiReward_IconRow");
@@ -252,6 +258,79 @@ public class ChestSystem : MonoBehaviour
         isChestInProgress = true;
         AudioManager.Instance?.StopAllSfx();
 
+        // BƯỚC 1: quay VŨ KHÍ RƯƠNG (Hiếm / Rất hiếm / Sử thi-Arcana). Xong mới sang băng chuyền chỉ số như cũ.
+        ChestRoll weaponRoll = RollChestWeaponOrArcana();
+        if (weaponRoll != null)
+        {
+            Transform canvasRoot = null;
+            Canvas cv = chestPanel != null ? chestPanel.GetComponentInParent<Canvas>() : null;
+            if (cv != null) canvasRoot = cv.rootCanvas.transform;
+            else { Canvas any = FindFirstObjectByType<Canvas>(); if (any != null) canvasRoot = any.rootCanvas.transform; }
+
+            if (canvasRoot != null)
+            {
+                bool skipArcanaRoll = weaponRoll.isArcana;
+                StartCoroutine(ChestWeaponRollUI.Play(canvasRoot, weaponRoll, ChestWeaponLibrary.ReelFillers(),
+                    () => AfterWeaponRoll(canvasRoot, weaponRoll, skipArcanaRoll)));
+                return;
+            }
+        }
+        ContinueOpenChest(false);
+    }
+
+    /// <summary>Quay vũ khí rương; bậc Sử Thi có thể ra Arcana thay vì vũ khí (chung bậc). Áp dụng phần thưởng ngay.</summary>
+    private ChestRoll RollChestWeaponOrArcana()
+    {
+        SpecialWeaponManager mgr = SpecialWeaponManager.Instance;
+        ChestRoll roll = ChestWeaponLibrary.Roll(mgr);
+        if (roll == null) return null;
+
+        if (roll.rarity == ChestRarity.Epic && arcanaDeck != null && arcanaDeck.Count > 0 && Random.value < 0.4f)
+        {
+            ArcanaCardConfig card = PickArcanaFromDeck();
+            if (card != null)
+            {
+                bool first = !PlayerProgressStore.IsArcanaUnlocked(card.arcanaId);
+                PlayerProgressStore.UnlockArcanaById(card.arcanaId);
+                PlayerProgressStore.ApplySingleArcanaEffectToPlayer(card);
+                GameLibrary.RecordUpgrade("Arcana: " + card.title, "[Arcana] " + card.title);
+
+                return new ChestRoll
+                {
+                    rarity = ChestRarity.Epic,
+                    isArcana = true,
+                    level = 1,
+                    title = card.title,
+                    desc = string.IsNullOrEmpty(card.description) ? (first ? "Arcana mới mở khóa." : "Arcana được trang bị.") : card.description,
+                    icon = ArtLookup.Try("Arcana", card.arcanaId) ?? (card.cardIcon != null ? card.cardIcon : (defaultItemIcon != null ? defaultItemIcon : ArtLookup.Get("Arcana", card.arcanaId, "ph_star"))),
+                    color = ChestWeaponLibrary.RarityColor(ChestRarity.Epic)
+                };
+            }
+        }
+
+        // Vũ khí rương MỚI mà đã đủ ô: để người chơi chọn vũ khí thường để đổi (xử lý sau màn quay)
+        if (!roll.isUpgrade && !mgr.HasFreeSlot)
+        {
+            roll.needsSwap = true;
+            return roll;
+        }
+
+        mgr.AddOrUpgrade(roll.def.data);
+        GameLibrary.RecordUpgrade(roll.def.displayName + " (Lv." + roll.level + ")", "[Rương] " + roll.def.displayName);
+        return roll;
+    }
+
+    private void AfterWeaponRoll(Transform canvasRoot, ChestRoll roll, bool skipArcanaRoll)
+    {
+        SpecialWeaponManager mgr = SpecialWeaponManager.Instance;
+        if (roll != null && roll.needsSwap && mgr != null && roll.def != null)
+            StartCoroutine(WeaponSwapUI.Play(canvasRoot, mgr, roll.def, accepted => ContinueOpenChest(skipArcanaRoll)));
+        else
+            ContinueOpenChest(skipArcanaRoll);
+    }
+
+    private void ContinueOpenChest(bool skipArcanaRoll)
+    {
         if (chestPanel != null)
         {
             BuildConveyorSlotUI();
@@ -280,7 +359,7 @@ public class ChestSystem : MonoBehaviour
             });
         }
 
-        if (arcanaDeck != null && arcanaDeck.Count > 0 && Random.value < arcanaChestChance)
+        if (!skipArcanaRoll && arcanaDeck != null && arcanaDeck.Count > 0 && Random.value < arcanaChestChance)
         {
             ArcanaCardConfig droppedCard = PickArcanaFromDeck();
             if (droppedCard != null)
@@ -407,7 +486,7 @@ public class ChestSystem : MonoBehaviour
     private int RollItemCount()
     {
         float roll = Random.Range(0f, 100f);
-        float bonusLuck = PlayerProgressStore.SelectedCharacterIndex == 2 ? 12f : 0f;
+        float bonusLuck = CharacterCatalog.Selected.chestLuck;
         if (roll < (60f - bonusLuck)) return 1;
         if (roll < 90f) return 3;
         return Random.Range(5, 7);

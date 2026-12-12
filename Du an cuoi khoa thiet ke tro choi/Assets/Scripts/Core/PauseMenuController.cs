@@ -28,6 +28,7 @@ public class PauseMenuController : MonoBehaviour
 
     private static void OnAnySceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode != LoadSceneMode.Single) return; // Scene phụ (vd. "Settings" nạp Additive) không được reset trận đấu
         if (scene.name == SceneTransitionManager.MainMenuSceneName)
             return;
 
@@ -258,7 +259,7 @@ public class PauseMenuController : MonoBehaviour
         if (SceneTransitionManager.Instance != null)
             SceneTransitionManager.Instance.LoadMainMenuScene();
         else
-            SceneManager.LoadScene("MainMenu");
+            SafeSceneLoader.Load("MainMenu");
     }
 
     private TextMeshProUGUI CreateText(Transform parent, string objName, string text, float size, FontStyles style, Color color, Vector2 pos, Vector2 boxSize, TextAlignmentOptions align)

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Tilemaps;
 using MyPooler;
 
@@ -9,14 +9,14 @@ public class WaveDirector : MonoBehaviour
     [Header("Spawn Settings")]
     [SerializeField] private string normalEnemyTag = "Enemy_Normal";
     [SerializeField] private string chestPoolTag = "TreasureChest";
-    [SerializeField] private float baseSpawnInterval = 1.4f;
-    [SerializeField] private float minSpawnInterval = 0.25f;
+    [SerializeField] private float baseSpawnInterval = 0.9f;
+    [SerializeField] private float minSpawnInterval = 0.18f;
     [SerializeField] private float spawnRadius = 15f;
 
     [Header("Giới hạn số lượng quái trên map (Horde Mode)")]
-    [SerializeField] private int baseMaxActiveEnemies = 60;
-    [SerializeField] private int machineGunMaxEnemies = 160;
-    [SerializeField] private int infinityCannonMaxEnemies = 280;
+    [SerializeField] private int baseMaxActiveEnemies = 140;
+    [SerializeField] private int machineGunMaxEnemies = 240;
+    [SerializeField] private int infinityCannonMaxEnemies = 360;
 
     [Header("Map Boundaries")]
     [SerializeField] private Tilemap groundTilemap;
@@ -44,8 +44,8 @@ public class WaveDirector : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        machineGunMaxEnemies = 160;
-        infinityCannonMaxEnemies = 280;
+        machineGunMaxEnemies = 240;
+        infinityCannonMaxEnemies = 360;
     }
 
     private void Start()
@@ -156,14 +156,19 @@ public class WaveDirector : MonoBehaviour
 
     private void Update()
     {
-        if (playerTransform == null) return;
+        if (playerTransform == null)
+        {
+            GameObject po = GameObject.FindGameObjectWithTag("Player");
+            if (po != null) playerTransform = po.transform;
+            if (playerTransform == null) return;
+        }
 
         float totalDuration = GameTimer.Instance != null ? Mathf.Max(30f, GameTimer.Instance.TotalTime) : 180f;
         float progress = GameTimer.Instance != null ? GameTimer.Instance.Progress : 0f;
         float elapsed = totalDuration * progress;
 
         int weaponTier = GetPlayerWeaponPowerTier();
-        int currentEnemyCap = GetCurrentMaxEnemies(weaponTier);
+        int currentEnemyCap = Mathf.Max(20, Mathf.RoundToInt(GetCurrentMaxEnemies(weaponTier) * PlayerProgressStore.EnemyCapMultiplier));
 
         int currentEvoStep = Mathf.FloorToInt(elapsed / 20f);
         if (currentEvoStep > lastEvoStep && !bossSpawned)
@@ -173,7 +178,7 @@ public class WaveDirector : MonoBehaviour
         }
 
         float weaponSpawnSpeedup = weaponTier == 2 ? 0.32f : (weaponTier == 1 ? 0.48f : 1.0f);
-        float currentSpawnInterval = Mathf.Max(0.16f, Mathf.Lerp(baseSpawnInterval, minSpawnInterval, progress) * weaponSpawnSpeedup);
+        float currentSpawnInterval = Mathf.Max(0.16f, Mathf.Lerp(baseSpawnInterval, minSpawnInterval, progress) * weaponSpawnSpeedup * PlayerProgressStore.SpawnIntervalMultiplier);
 
         if (elapsed < totalDuration - 15f && !bossSpawned)
         {
@@ -226,13 +231,12 @@ public class WaveDirector : MonoBehaviour
             int activeNow = EnemyController.ActiveCount;
             if (activeNow < currentEnemyCap)
             {
-                int batchSize = 2;
+                // Mật độ cao kiểu Vampire Survivors: lô đầu ván đã 5-7 con, tăng dần theo thời gian
+                int batchSize = Mathf.RoundToInt(Mathf.Lerp(5f, 11f, progress)) + Random.Range(0, 3);
                 if (weaponTier >= 2)
-                    batchSize = Random.Range(35, 55);
+                    batchSize = Random.Range(45, 70);
                 else if (weaponTier == 1)
-                    batchSize = Random.Range(20, 32);
-                else if (progress >= 0.5f)
-                    batchSize = 4;
+                    batchSize = Random.Range(28, 42);
 
                 int spawnCount = Mathf.Min(batchSize, currentEnemyCap - activeNow);
                 float baseAngle = Random.Range(0f, 360f);
@@ -339,6 +343,13 @@ public class WaveDirector : MonoBehaviour
         {
             enemy.SetupSpecialEnemy(isElite, false);
 
+            EnemyController.EnemyKind special = isElite ? EnemyController.EnemyKind.Normal : RollSpecialKind();
+            if (special != EnemyController.EnemyKind.Normal)
+            {
+                enemy.ApplyKind(special);
+                return; // quái đặc biệt không nhận buff 'swarm fodder'
+            }
+
             if (!isElite && swarmFodder)
             {
                 SwarmFodderModifier mod = obj.GetComponent<SwarmFodderModifier>() ?? obj.AddComponent<SwarmFodderModifier>();
@@ -347,13 +358,29 @@ public class WaveDirector : MonoBehaviour
         }
     }
 
+    /// <summary>Tỉ lệ quái đặc biệt tăng dần theo thời gian: Giáp từ 20s, Tốc Độ từ 45s, Bay từ 70s.</summary>
+    private EnemyController.EnemyKind RollSpecialKind()
+    {
+        float elapsed = GameTimer.Instance != null ? GameTimer.Instance.ElapsedTime : 0f;
+        float roll = Random.value;
+        float tank = elapsed >= 20f ? 0.10f : 0f;
+        float speed = elapsed >= 45f ? 0.08f : 0f;
+        float floater = elapsed >= 70f ? 0.07f : 0f;
+        if (roll < tank) return EnemyController.EnemyKind.Tank;
+        roll -= tank;
+        if (roll < speed) return EnemyController.EnemyKind.Speedster;
+        roll -= speed;
+        if (roll < floater) return EnemyController.EnemyKind.Floater;
+        return EnemyController.EnemyKind.Normal;
+    }
+
     private Vector3 prefabChestScale;
     private bool hasCachedChestScale = false;
 
-    public void DropChestAt(Vector3 pos)
+    public GameObject DropChestAt(Vector3 pos)
     {
         GameObject chest = ObjectPooler.Instance.GetFromPool(chestPoolTag, ClampToMap(pos), Quaternion.identity);
-        if (chest == null) return;
+        if (chest == null) return null;
 
         if (chest.transform.parent != null && chest.transform.parent.lossyScale != Vector3.one)
             chest.transform.SetParent(null, true);
@@ -383,6 +410,7 @@ public class WaveDirector : MonoBehaviour
 
         ChestScaleLocker locker = chest.GetComponent<ChestScaleLocker>() ?? chest.AddComponent<ChestScaleLocker>();
         locker.LockExactScaleAndHitbox(balancedScale, playerTransform);
+        return chest;
     }
 }
 
