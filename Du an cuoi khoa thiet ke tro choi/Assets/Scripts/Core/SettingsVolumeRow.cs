@@ -29,8 +29,28 @@ public class SettingsVolumeRow : MonoBehaviour, ISettingsRow
         Refresh();
     }
 
+        private void FixSliderFillBounds()
+    {
+        if (slider == null || slider.fillRect == null) return;
+        RectTransform fillRt = slider.fillRect;
+        RectTransform fillArea = fillRt.parent as RectTransform;
+        RectTransform bgRt = slider.transform.Find("Background") as RectTransform;
+        if (fillArea != null && bgRt != null && fillArea.parent == bgRt.parent)
+        {
+            fillArea.anchorMin = bgRt.anchorMin;
+            fillArea.anchorMax = bgRt.anchorMax;
+            fillArea.offsetMin = bgRt.offsetMin;
+            fillArea.offsetMax = bgRt.offsetMax;
+        }
+        fillRt.anchorMin = new Vector2(0f, 0f);
+        fillRt.anchorMax = new Vector2(slider.normalizedValue, 1f);
+        fillRt.offsetMin = Vector2.zero;
+        fillRt.offsetMax = Vector2.zero;
+    }
+
     public void Refresh()
     {
+        FixSliderFillBounds();
         if (slider != null) slider.SetValueWithoutNotify(AudioSettingsStore.GetVolume(channel));
         UpdateVisuals();
     }
