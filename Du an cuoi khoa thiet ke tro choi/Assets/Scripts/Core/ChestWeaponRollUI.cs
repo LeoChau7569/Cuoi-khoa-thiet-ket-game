@@ -146,7 +146,7 @@ public static class ChestWeaponRollUI
         innerBg.color = Color.Lerp(new Color(0.06f, 0.06f, 0.09f), rc, 0.12f);
 
         TextMeshProUGUI rarityText = NewText("Rarity", inner,
-            result.isArcana ? "ARCANA • SỬ THI" : ChestWeaponLibrary.RarityLabel(result.rarity), 30f, rc, FontStyles.Bold);
+            ChestWeaponLibrary.RarityLabel(result.rarity), 30f, rc, FontStyles.Bold);
         SetAnchored(rarityText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(280f, 44f));
 
         Image icon = NewRect("Icon", inner).gameObject.AddComponent<Image>();
@@ -282,7 +282,7 @@ public static class ChestWeaponRollUI
         SetAnchored(name.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(136f, 50f));
 
         TextMeshProUGUI tag = NewText("Rarity", inner,
-            data.isArcana ? "ARCANA" : ChestWeaponLibrary.RarityLabel(data.rarity), 16f, rc, FontStyles.Bold);
+            ChestWeaponLibrary.RarityLabel(data.rarity), 16f, rc, FontStyles.Bold);
         SetAnchored(tag.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(136f, 26f));
         return card;
     }
