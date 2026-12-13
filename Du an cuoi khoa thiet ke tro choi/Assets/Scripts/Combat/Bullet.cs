@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 public enum BulletVisualStyle
@@ -168,8 +168,9 @@ public class Bullet : MonoBehaviour
             float sway = Mathf.Cos(age * 14f + visualPhase) * 1.15f * dt;
             step += perpDir * sway;
 
-            float stretchX = Mathf.Lerp(0.85f, 1.22f, Mathf.Clamp01(age * 10f));
-            transform.localScale = new Vector3(baseScale.x * stretchX, baseScale.y * 0.96f, baseScale.z);
+            // Co giãn ĐỀU hai chiều để không méo tỉ lệ ảnh đạn so với icon vũ khí
+            float stretchX = Mathf.Lerp(0.92f, 1.08f, Mathf.Clamp01(age * 10f));
+            transform.localScale = new Vector3(baseScale.x * stretchX, baseScale.y * stretchX, baseScale.z);
         }
         else if (visualStyle == BulletVisualStyle.CannonPlasma)
         {

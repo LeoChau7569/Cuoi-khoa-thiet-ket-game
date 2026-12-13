@@ -61,6 +61,13 @@ public static class SpecialFx
         return s != null ? s : fallback;
     }
 
+    /// <summary>true nếu vũ khí có ảnh vẽ tay (visualSprite hoặc *_world) - khi đó không được kéo méo tỉ lệ.</summary>
+    public static bool HasArt(SpecialWeaponData data)
+    {
+        if (data == null) return false;
+        return data.visualSprite != null || ArtLookup.Try("SpecialWeapons", data.kind + "_world") != null;
+    }
+
     public static SpriteRenderer MakeCircle(string name, Color color, float diameter, int sortingOrder)
     {
         GameObject go = new GameObject(name);

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 // ═════════════════════════════════════════════════════════════
@@ -196,8 +196,10 @@ public class BoomerangBehavior : SpecialBehavior
             GameObject go = SpecialFx.Spawn(data, "Boomerang", 0.9f, 21);
             if (data.visualPrefab == null)
             {
-                go.transform.localScale = new Vector3(0.9f, 0.28f, 1f); // elip xoay = lưỡi dao
-                if (go.TryGetComponent(out SpriteRenderer sr)) sr.color = tint;
+                bool hasArt = go.TryGetComponent(out SpriteRenderer sr0) && sr0.sprite != null && SpecialFx.HasArt(data);
+                // Có ảnh vẽ tay thì giữ nguyên tỉ lệ ảnh (không bóp dẹt); chỉ hình giữ chỗ mới kéo thành lưỡi dao
+                if (!hasArt) go.transform.localScale = new Vector3(0.9f, 0.28f, 1f);
+                if (go.TryGetComponent(out SpriteRenderer sr)) sr.color = hasArt ? Color.white : tint;
             }
             go.transform.position = new Vector3(origin.x, origin.y, 0f);
 

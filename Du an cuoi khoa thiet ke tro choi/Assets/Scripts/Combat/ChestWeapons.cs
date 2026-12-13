@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 // ═════════════════════════════════════════════════════════════
@@ -772,7 +772,10 @@ public class RotaryBeamBehavior : SpecialBehavior
             Vector2 mid = p + dir * (len * 0.5f);
             beams[i].transform.position = new Vector3(mid.x, mid.y, 0f);
             beams[i].transform.rotation = Quaternion.Euler(0f, 0f, a);
-            beams[i].transform.localScale = new Vector3(len, width, 1f);
+            // Có ảnh chest_beam: scale ĐỀU theo chiều dài để giữ đúng tỉ lệ ảnh; không thì dùng thanh giữ chỗ dẹt
+            Sprite bs = beams[i].sprite;
+            bool art = bs != null && bs.bounds.size.x > 0.001f && ArtLookup.Try("ChestWeapons", "chest_beam") != null;
+            beams[i].transform.localScale = art ? Vector3.one * (len / bs.bounds.size.x) : new Vector3(len, width, 1f);
         }
 
         tick -= dt;
