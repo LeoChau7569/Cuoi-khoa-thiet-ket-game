@@ -71,7 +71,7 @@ public static class ChestWeaponLibrary
         {
             case ChestRarity.Rare: return "HIẾM";
             case ChestRarity.VeryRare: return "RẤT HIẾM";
-            default: return "SỬ THI • ARCANA";
+            default: return "SỬ THI";
         }
     }
 
