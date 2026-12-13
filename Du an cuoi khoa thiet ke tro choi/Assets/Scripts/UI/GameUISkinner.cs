@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// </summary>
 public class GameUISkinner : MonoBehaviour
 {
-    private const float SweepInterval = 0.25f;
+    private const float SweepInterval = 0.3f;
     private const float TitleSizeThreshold = 19f;
 
     private static GameUISkinner instance;

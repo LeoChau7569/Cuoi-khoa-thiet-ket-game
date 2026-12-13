@@ -74,7 +74,7 @@ public partial class LevelSystem : MonoBehaviour
     {
         Instance = this;
         // Ngưỡng EXP cấp đầu cao hơn chút để 30 giây đầu không bị màn chọn thẻ hiện liên tục
-        initialExpToNextLevel = Mathf.Max(80, expToNextLevel);
+        initialExpToNextLevel = Mathf.Max(60, expToNextLevel);
         expToNextLevel = initialExpToNextLevel;
         SceneManager.sceneLoaded -= OnSceneLoadedResetRun;
         SceneManager.sceneLoaded += OnSceneLoadedResetRun;
@@ -150,6 +150,7 @@ public partial class LevelSystem : MonoBehaviour
             Time.timeScale = 0f;
 
         AudioManager.Instance?.PlayLevelUp();
+        if (PlayerHealth.Instance != null) GameFeel.OnLevelUp(PlayerHealth.Instance.transform.position);
         if (levelUpPanel != null && levelUpPanel.activeSelf)
         {
             // Đang chọn thẻ: xếp hàng, chọn xong thẻ này sẽ hiện tiếp (trước đây lần lên cấp này bị mất)

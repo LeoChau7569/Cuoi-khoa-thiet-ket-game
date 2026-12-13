@@ -199,6 +199,8 @@ public class EnemyController : MonoBehaviour
         isDead = false;
         isBusyCasting = false;
         isCharging = false;
+        hitPunching = false;
+        hitFlashTimer = 0f;
         contactDamageCooldown = 0f;
         ClearAllStatuses();
         skillCooldownTimer = 1.4f;
@@ -236,6 +238,8 @@ public class EnemyController : MonoBehaviour
         isDead = false;
         isBusyCasting = false;
         isCharging = false;
+        hitPunching = false;
+        hitFlashTimer = 0f;
         accumulatedPopupDamage = 0f;
 
         StopAllCoroutines();
@@ -531,7 +535,7 @@ public class EnemyController : MonoBehaviour
                 SetWorldHeightScale(h * 0.85f);
                 HitRadius = 0.34f;
                 currentMaxHp = Mathf.Max(1f, shot * 0.5f);
-                currentMoveSpeed = Mathf.Min(baseSpeed * 1.8f, playerSpeed * 1.05f);
+                currentMoveSpeed = Mathf.Min(baseSpeed * 1.7f, playerSpeed * 0.88f);   // nhanh nhưng vẫn chậm hơn người chơi
                 currentDamage = dmg * 0.8f;
                 baseTintColor = new Color(1f, 0.9f, 0.15f, 1f);
                 if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
@@ -614,13 +618,14 @@ public class EnemyController : MonoBehaviour
             baseTintColor = hasCustomThemeVisual ? Color.white : new Color(1f, 0.22f, 0.08f, 1f);
             if (spriteRenderer != null) spriteRenderer.sortingOrder = 15;
 
-            currentMoveSpeed = Mathf.Min(basePlayerSpeed * 0.94f, actualPlayerSpeed * 0.80f);
+            // Cân bằng kiểu Vampire Survivors: boss to và trâu nhưng chậm hơn hẳn người chơi
+            currentMoveSpeed = Mathf.Min(basePlayerSpeed * 0.72f, actualPlayerSpeed * 0.66f);
 
             float minThousandScaleHp = maxHp * 3200f * (1f + progress * 0.5f);
             currentMaxHp = Mathf.Max(minThousandScaleHp, realPlayerDps * 34f);
             currentHp = currentMaxHp;
 
-            currentDamage = contactDamage * 2.2f * (1f + progress * 0.5f);
+            currentDamage = contactDamage * 1.7f * (1f + progress * 0.4f);
             skillCooldownTimer = 1.0f;
 
             ShowBossTopHealthBar();
@@ -633,14 +638,14 @@ public class EnemyController : MonoBehaviour
             baseTintColor = hasCustomThemeVisual ? new Color(1f, 0.85f, 1f, 1f) : new Color(1f, 0.2f, 0.95f, 1f);
             if (spriteRenderer != null) spriteRenderer.sortingOrder = 10;
 
-            float eliteSpd = basePlayerSpeed * Mathf.Lerp(0.70f, 0.78f, progress);
-            currentMoveSpeed = Mathf.Min(eliteSpd, actualPlayerSpeed * 0.76f);
+            float eliteSpd = basePlayerSpeed * Mathf.Lerp(0.50f, 0.60f, progress);
+            currentMoveSpeed = Mathf.Min(eliteSpd, actualPlayerSpeed * 0.60f);
 
             // Miniboss (Tinh Anh): ~8 giây sát thương của người chơi, sàn thấp hơn trước (trước: 55x và 18 giây)
             currentMaxHp = Mathf.Max(maxHp * hpScale * eliteHpBaseMultiplier, realPlayerDps * eliteHpDpsSeconds);
             currentHp = currentMaxHp;
 
-            currentDamage = contactDamage * 1.75f * (1f + progress * 0.5f);
+            currentDamage = contactDamage * 1.35f * (1f + progress * 0.4f);
             skillCooldownTimer = 1.6f;
 
             ShowEliteOverheadHealthBar();
@@ -656,10 +661,13 @@ public class EnemyController : MonoBehaviour
             currentMaxHp = Mathf.Max(1f, estShotDamage * Mathf.Lerp(0.6f, 0.9f, progress));
             currentHp = currentMaxHp;
 
-            float normalSpd = basePlayerSpeed * Mathf.Lerp(0.65f, 0.82f, progress);
-            currentMoveSpeed = Mathf.Min(normalSpd, actualPlayerSpeed * 0.78f);
+            // Kiểu Vampire Survivors: quái thường chậm (≈40-60% tốc độ người chơi), nguy hiểm vì ĐÔNG chứ không vì nhanh.
+            // Người chơi luôn chạy thoát được nếu không bị bao vây. (Trước: 65-82%, gần bằng người chơi)
+            float normalSpd = basePlayerSpeed * Mathf.Lerp(0.42f, 0.60f, progress) * Random.Range(0.92f, 1.08f);
+            currentMoveSpeed = Mathf.Min(normalSpd, actualPlayerSpeed * 0.62f);
 
-            currentDamage = contactDamage * (0.3f + progress * 0.9f + (timeMult - 1f) * 0.2f); // ~10 sát thương/lần chạm lúc đầu
+            // ~2 máu mỗi lần chạm đầu trận, tăng dần theo thời gian (trước: ~4 và tăng nhanh hơn)
+            currentDamage = contactDamage * (0.16f + progress * 0.5f + (timeMult - 1f) * 0.12f);
         }
 
         if (spriteRenderer != null)
@@ -923,6 +931,7 @@ public class EnemyController : MonoBehaviour
 
         TickStatuses(dt);
         if (isDead) return;
+        TickHitFeedback(dt);
 
         Vector2 myPos = transform.position;
         Vector2 toPlayer = playerPos - myPos;
@@ -1650,6 +1659,40 @@ public class EnemyController : MonoBehaviour
         accumulatedPopupCrit = false;
     }
 
+    private const float HitFlashTime = 0.09f;
+    private static readonly Color HitFlashColor = new Color(1f, 0.55f, 0.55f, 1f);
+    private float hitFlashTimer;
+    private bool hitPunching;
+    private Vector3 hitPunchBaseScale;
+
+    private void StartHitFeedback(float amount)
+    {
+        hitFlashTimer = HitFlashTime;
+        if (!hitPunching) { hitPunchBaseScale = transform.localScale; hitPunching = true; }
+        if (spriteRenderer != null && !isCharging && !isBusyCasting)
+            spriteRenderer.color = HitFlashColor;
+        if (!IsEliteOrBoss && recoilTimeLeft <= 0f && playerTransform != null && amount >= 1f)
+            LaunchAwayFrom(playerTransform.position, 0.22f, 0.08f);
+        if (Random.value < 0.35f)
+            CombatVFX.Instance?.PlayHitSpark(transform.position, new Color(1f, 0.85f, 0.35f));
+    }
+
+    private void TickHitFeedback(float dt)
+    {
+        if (!hitPunching) return;
+        hitFlashTimer -= dt;
+        float k = Mathf.Clamp01(hitFlashTimer / HitFlashTime);
+        // nảy: phình ngang, dẹt dọc (squash) rồi trở về
+        transform.localScale = new Vector3(hitPunchBaseScale.x * (1f + 0.16f * k), hitPunchBaseScale.y * (1f - 0.10f * k), hitPunchBaseScale.z);
+        if (hitFlashTimer <= 0f)
+        {
+            hitPunching = false;
+            transform.localScale = hitPunchBaseScale;
+            if (spriteRenderer != null && !isCharging && !isBusyCasting)
+                spriteRenderer.color = baseTintColor;
+        }
+    }
+
     public void TakeDamage(float amount)
     {
         if (isDead) return;
@@ -1663,8 +1706,8 @@ public class EnemyController : MonoBehaviour
         bool isKillingBlow = currentHp <= 0f;
         UpdateHealthBarVisuals();
 
-        if (spriteRenderer != null && !isCharging && !isBusyCasting)
-            spriteRenderer.color = baseTintColor;
+        // Phản hồi khi trúng đòn (kiểu Vampire Survivors): chớp đỏ-trắng, nảy nhẹ, bị đẩy lùi một chút
+        if (!isKillingBlow) StartHitFeedback(amount);
 
         // Gom sát thương chùm tia trúng trong 0.10s thành 1 con số tổng duy nhất
         accumulatedPopupDamage += amount;
@@ -1700,6 +1743,17 @@ public class EnemyController : MonoBehaviour
         return count;
     }
 
+    /// <summary>Màu hạt nổ theo loại quái / map (dơi tím ở Hầm Ngục, dung nham cam ở Hang Dung Nham...).</summary>
+    private static Color DeathColorFor(string kindId)
+    {
+        string k = (kindId ?? "").ToLowerInvariant();
+        if (k.Contains("tank")) return new Color(0.45f, 0.6f, 1f);
+        if (k.Contains("speed")) return new Color(1f, 0.9f, 0.3f);
+        if (k.Contains("float")) return new Color(0.5f, 1f, 1f);
+        if (PlayerProgressStore.SelectedMapIndex == 1) return new Color(1f, 0.45f, 0.12f);
+        return new Color(0.72f, 0.45f, 1f);
+    }
+
     private void Die()
     {
         GameLibrary.RecordEnemyKill(KindId);
@@ -1718,9 +1772,10 @@ public class EnemyController : MonoBehaviour
 
             Color burstColor = isBossEnemy
                 ? new Color(1f, 0.85f, 0.1f)
-                : (isEliteEnemy ? new Color(0.8f, 0.2f, 1f) : new Color(1f, 0.35f, 0.1f));
+                : (isEliteEnemy ? new Color(0.8f, 0.2f, 1f) : DeathColorFor(KindId));
 
-            CombatVFX.Instance?.PlayDeathBurst(transform.position, burstColor);
+            CombatVFX.Instance?.PlayDeathBurst(transform.position, burstColor, isBossEnemy ? 3f : (isEliteEnemy ? 2f : 1f));
+            if (isEliteEnemy || isBossEnemy) GameFeel.OnBigKill(transform.position, burstColor, isBossEnemy);
         }
 
         int gemCount = isBossEnemy ? 20 : (isEliteEnemy ? 5 : (ActiveCount > 150 ? (Random.value < 0.55f ? 1 : 0) : 1));
@@ -2029,24 +2084,25 @@ public class EpicDamagePopup : MonoBehaviour
     {
         activePopups++;
         elapsed = 0f;
-        lifetime = isBossHit ? 1.85f : (isKill ? 1.75f : 1.35f);
+        // Kiểu Vampire Survivors: số nhỏ, trắng, bay nhanh rồi biến mất; chí mạng vàng cam có "!", boss đỏ
+        lifetime = isBossHit ? 1.0f : (isCrit ? 0.85f : 0.65f);
 
-        float jitterX = isBossHit ? Random.Range(-1.15f, 1.15f) : Random.Range(-0.45f, 0.45f);
-        float jitterY = isBossHit ? Random.Range(0.45f, 1.15f) : Random.Range(0.35f, 0.85f);
+        float jitterX = isBossHit ? Random.Range(-1.0f, 1.0f) : Random.Range(-0.35f, 0.35f);
+        float jitterY = isBossHit ? Random.Range(0.45f, 1.0f) : Random.Range(0.3f, 0.6f);
         transform.position = worldPos + new Vector3(jitterX, jitterY, 0f);
 
         int val = Mathf.Max(1, Mathf.RoundToInt(dmgAmount));
-        tmp.text = (isKill || isCrit) ? $"{val:N0}!" : $"{val:N0}";
+        tmp.text = isCrit && !isBossHit ? $"{val:N0}!" : $"{val:N0}";
 
-        float size = isBossHit ? 7.8f : (isKill ? 8.4f : (isCrit ? 7.2f : 5.8f));
-        if (val >= 200) size += 0.8f;
+        float size = isBossHit ? 6.2f : (isCrit ? 5.6f : 4.4f);
+        if (val >= 200) size += 0.6f;
         tmp.fontSize = size;
 
         baseColor = isBossHit
-            ? new Color(1f, 0.04f, 0.14f, 1f)
-            : (isKill
-                ? new Color(1f, 0.08f, 0.08f, 1f)
-                : new Color(1f, 0.22f, 0.18f, 1f));
+            ? new Color(1f, 0.25f, 0.25f, 1f)
+            : (isCrit
+                ? new Color(1f, 0.78f, 0.2f, 1f)
+                : new Color(1f, 1f, 1f, 1f));
         tmp.color = baseColor;
 
         targetScale = Vector3.one * (isBossHit ? 1.18f : (isKill ? 1.16f : 1.0f));
@@ -2089,4 +2145,4 @@ public class EpicDamagePopup : MonoBehaviour
             pool.Enqueue(this);
         }
     }
-}
+}

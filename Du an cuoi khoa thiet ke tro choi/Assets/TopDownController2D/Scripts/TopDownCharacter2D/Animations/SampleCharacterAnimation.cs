@@ -38,6 +38,7 @@ namespace TopDownController2D.Scripts.TopDownCharacter2D.Animations
         /// <param name="movementDirection"> The new movement direction </param>
         private void Move(Vector2 movementDirection)
         {
+            if (!HasController()) return;
             animator.SetBool(IsWalking, movementDirection.magnitude > .5f);
         }
 
@@ -46,6 +47,7 @@ namespace TopDownController2D.Scripts.TopDownCharacter2D.Animations
         /// </summary>
         private void Attacking()
         {
+            if (!HasController()) return;
             animator.SetTrigger(Attack);
         }
 
@@ -54,6 +56,7 @@ namespace TopDownController2D.Scripts.TopDownCharacter2D.Animations
         /// </summary>
         private void Hurt()
         {
+            if (!HasController()) return;
             animator.SetBool(IsHurt, true);
         }
 
@@ -62,6 +65,7 @@ namespace TopDownController2D.Scripts.TopDownCharacter2D.Animations
         /// </summary>
         public void InvincibilityEnd()
         {
+            if (!HasController()) return;
             animator.SetBool(IsHurt, false);
         }
 
@@ -75,6 +79,12 @@ namespace TopDownController2D.Scripts.TopDownCharacter2D.Animations
                 dustParticleSystem.Stop();
                 dustParticleSystem.Play();
             }
+        }
+    
+        // Nhân vật vẽ bằng CharacterSkin không dùng AnimatorController: tránh spam cảnh báo (gây giật trong Editor)
+        private bool HasController()
+        {
+            return animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null;
         }
     }
 }

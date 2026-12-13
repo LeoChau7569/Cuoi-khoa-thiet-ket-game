@@ -9,6 +9,8 @@ public class CameraFollow : MonoBehaviour
     [SerializeField] private Vector3 offset = new Vector3(0f, 0f, -10f);
 
     private Camera cam;
+    private Vector3 smoothedPos;
+    private bool hasSmoothed;
     private Bounds visualGrassBounds;
     private bool hasBounds = false;
 
@@ -86,6 +88,10 @@ public class CameraFollow : MonoBehaviour
             desiredPos.y = (minY <= maxY) ? Mathf.Clamp(desiredPos.y, minY, maxY) : visualGrassBounds.center.y;
         }
 
-        transform.position = Vector3.Lerp(transform.position, desiredPos, smoothSpeed * Time.deltaTime);
+        if (!hasSmoothed) { smoothedPos = transform.position; hasSmoothed = true; }
+        // Lerp không phụ thuộc FPS (mượt như nhau ở 30 hay 144 FPS)
+        float k = 1f - Mathf.Exp(-smoothSpeed * Time.unscaledDeltaTime);
+        smoothedPos = Vector3.Lerp(smoothedPos, desiredPos, k);
+        transform.position = smoothedPos + GameFeel.ShakeOffset;
     }
 }

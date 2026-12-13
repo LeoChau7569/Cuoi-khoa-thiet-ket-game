@@ -58,6 +58,7 @@ public class PlayerHealth : MonoBehaviour
         {
             currentHp = Mathf.Min(maxHp, currentHp + amount);
             AudioManager.Instance?.PlayPlayerHeal();
+            if (amount >= 5f) GameFeel.OnHeal(transform.position);
         }
         UpdateHealthUI();
     }
@@ -98,6 +99,7 @@ public class PlayerHealth : MonoBehaviour
         currentHp -= amount;
         AudioManager.Instance?.PlayPlayerHurt();
         invulnerableTimer = invulnerabilityDuration;
+        GameFeel.OnPlayerHit(transform, invulnerabilityDuration, amount);
         UpdateHealthUI();
 
         if (currentHp <= 0f)

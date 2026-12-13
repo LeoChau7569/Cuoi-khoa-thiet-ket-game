@@ -50,6 +50,9 @@ public class WaveDirector : MonoBehaviour
         // Cân bằng: vũ khí mạnh chỉ tăng nhẹ mật độ quái, không còn "phạt" người chơi gấp 2-3 lần
         machineGunMaxEnemies = 170;
         infinityCannonMaxEnemies = 200;
+        // Nhịp ra quái kiểu Vampire Survivors: đầu trận thưa, càng về sau càng đông
+        baseSpawnInterval = 1.25f;
+        minSpawnInterval = 0.32f;
     }
 
     private void Start()
@@ -172,7 +175,9 @@ public class WaveDirector : MonoBehaviour
         float elapsed = totalDuration * progress;
 
         int weaponTier = GetPlayerWeaponPowerTier();
-        int currentEnemyCap = Mathf.Max(20, Mathf.RoundToInt(GetCurrentMaxEnemies(weaponTier) * PlayerProgressStore.EnemyCapMultiplier));
+        // Giới hạn quái tăng dần theo tiến độ trận: ~40 con lúc đầu -> tối đa ở cuối trận
+        float capRamp = Mathf.Lerp(0.3f, 1f, Mathf.Pow(Mathf.Clamp01(progress * 1.25f), 0.8f));
+        int currentEnemyCap = Mathf.Max(20, Mathf.RoundToInt(GetCurrentMaxEnemies(weaponTier) * capRamp * PlayerProgressStore.EnemyCapMultiplier));
 
         int currentEvoStep = Mathf.FloorToInt(elapsed / 20f);
         if (currentEvoStep > lastEvoStep && !bossSpawned)
@@ -182,7 +187,7 @@ public class WaveDirector : MonoBehaviour
         }
 
         float weaponSpawnSpeedup = weaponTier == 2 ? 0.80f : (weaponTier == 1 ? 0.90f : 1.0f);
-        float currentSpawnInterval = Mathf.Max(0.16f, Mathf.Lerp(baseSpawnInterval, minSpawnInterval, progress) * weaponSpawnSpeedup * PlayerProgressStore.SpawnIntervalMultiplier);
+        float currentSpawnInterval = Mathf.Max(0.22f, Mathf.Lerp(baseSpawnInterval, minSpawnInterval, progress) * weaponSpawnSpeedup * PlayerProgressStore.SpawnIntervalMultiplier);
 
         if (elapsed < totalDuration - 15f && !bossSpawned)
         {
@@ -236,7 +241,7 @@ public class WaveDirector : MonoBehaviour
             if (activeNow < currentEnemyCap)
             {
                 // Mật độ cao kiểu Vampire Survivors: lô đầu ván đã 5-7 con, tăng dần theo thời gian
-                int batchSize = Mathf.RoundToInt(Mathf.Lerp(5f, 11f, progress)) + Random.Range(0, 3);
+                int batchSize = Mathf.RoundToInt(Mathf.Lerp(2f, 9f, progress)) + Random.Range(0, 3);
                 if (weaponTier >= 2)
                     batchSize += Random.Range(4, 8);
                 else if (weaponTier == 1)
