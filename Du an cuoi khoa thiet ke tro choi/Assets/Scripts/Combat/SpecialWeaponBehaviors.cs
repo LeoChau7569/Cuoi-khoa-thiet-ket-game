@@ -321,7 +321,7 @@ public class DamageAuraBehavior : SpecialBehavior
         GameObject r = new GameObject("AuraRing");
         r.transform.SetParent(visual.transform, false);
         ring = r.AddComponent<SpriteRenderer>();
-        ring.sprite = WeaponFx.Ring;
+        ring.sprite = WeaponFx.K("magic_02") ?? WeaponFx.Ring;   // vòng phép xoay chậm (Kenney, CC0)
         ring.sortingOrder = -4;
     }
 
@@ -341,6 +341,7 @@ public class DamageAuraBehavior : SpecialBehavior
         if (ring != null)
         {
             ring.transform.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.time * 6f));
+            ring.transform.Rotate(0f, 0f, 25f * dt);
             Color rc = Color.Lerp(data.color, Color.white, 0.3f); rc.a = 0.55f + 0.2f * Mathf.Sin(Time.time * 5f);
             ring.color = rc;
         }

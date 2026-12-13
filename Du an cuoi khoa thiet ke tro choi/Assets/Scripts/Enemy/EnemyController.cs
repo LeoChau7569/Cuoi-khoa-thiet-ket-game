@@ -606,8 +606,34 @@ public class EnemyController : MonoBehaviour
         if (enemyAnimator != null && !enemyAnimator.enabled) enemyAnimator.enabled = true;
     }
 
+    public bool IsMidBoss { get; private set; }
+
+    /// <summary>
+    /// Trùm giữa trận (Gấu Mèo Khổng Lồ - hình Ninja Adventure): là Tinh Anh nhưng to, trâu gấp ~3.5 lần,
+    /// dùng chung bộ chiêu có cảnh báo của Tinh Anh.
+    /// </summary>
+    public void MakeMidBoss()
+    {
+        if (!isEliteEnemy) return;
+        IsMidBoss = true;
+        currentMaxHp *= 3.5f;
+        currentHp = currentMaxHp;
+        SetWorldHeightScale(GetPlayerReferenceHeight() * normalSizeRatio * 3.4f);
+        HitRadius = 1.1f;
+        if (PixelEnemyArt.ApplyId(spriteRenderer, "raccoon", "raccoon_cast", 7f))
+        {
+            hasCustomThemeVisual = true;
+            baseTintColor = Color.white;
+            if (spriteRenderer != null) spriteRenderer.color = Color.white;
+        }
+        skillCooldownTimer = 2.5f;
+        CombatVFX.Instance?.SpawnPuff(transform.position, new Color(1f, 0.7f, 0.3f));
+        CombatVFX.Instance?.Ring(transform.position, new Color(1f, 0.7f, 0.3f), 3f, 0.6f);
+    }
+
     public void SetupSpecialEnemy(bool isElite, bool isBoss)
     {
+        IsMidBoss = false;
         ResetKind(isElite, isBoss);
         GameLibrary.RecordEnemySeen(KindId);
         SetupSpecialEnemyCore(isElite, isBoss);

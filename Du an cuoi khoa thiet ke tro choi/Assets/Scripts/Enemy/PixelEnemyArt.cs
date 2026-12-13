@@ -45,6 +45,14 @@ public static class PixelEnemyArt
     public static bool ApplyRole(SpriteRenderer sr, bool isElite, bool isBoss)
     {
         string id = RoleId(isElite, isBoss);
+        // Quái thường đa dạng dần theo thời gian (hình từ gói Ninja Adventure, CC0): Tre Ma từ phút 1, Hồn Lửa từ phút 2
+        if (!isElite && !isBoss)
+        {
+            float t = GameTimer.Instance != null ? GameTimer.Instance.ElapsedTime : 0f;
+            float r = Random.value;
+            if (t >= 120f && r < 0.22f && Frames("spirit") != null) id = "spirit";
+            else if (t >= 60f && r < 0.45f && Frames("bamboo") != null) id = "bamboo";
+        }
         return Apply(sr, id, isBoss ? id + "_cast" : null, isBoss ? 6f : 8f);
     }
 
@@ -52,7 +60,15 @@ public static class PixelEnemyArt
     public static bool ApplyKind(SpriteRenderer sr, string kindId)
     {
         float fps = kindId == "speedster" ? 12f : (kindId == "tank" ? 5f : (kindId == "bomber" ? 9f : 7f));
+        // Quái phun độc có 2 dạng: Cóc (tự vẽ) hoặc Bạch Tuộc (Ninja Adventure)
+        if (kindId == "spitter" && Random.value < 0.5f && Frames("squid") != null) return Apply(sr, "squid", null, 8f);
         return Apply(sr, kindId, kindId == "spitter" ? "spitter_cast" : null, fps);
+    }
+
+    /// <summary>Gán bộ hình bất kỳ theo id (dùng cho trùm giữa trận...).</summary>
+    public static bool ApplyId(SpriteRenderer sr, string id, string castId, float fps)
+    {
+        return Apply(sr, id, castId, fps);
     }
 
     private static bool Apply(SpriteRenderer sr, string id, string castId, float fps)

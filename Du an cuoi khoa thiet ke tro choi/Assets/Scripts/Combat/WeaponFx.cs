@@ -101,6 +101,43 @@ public static class WeaponFx
         return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
     }
 
+    // ───────────── Sprite từ gói ngoài (CC0) ─────────────
+    // Kenney Particle Pack (kenney.nl, CC0): đã pixel hóa, lưu ở Resources/VFX/K_<tên>.png
+    // Ninja Adventure (pixel-boy & AAA, CC0): hoạt ảnh hiệu ứng, lưu ở Resources/VFX/NA_<tên>_<n>.png
+    private static readonly Dictionary<string, Sprite> kCache = new Dictionary<string, Sprite>();
+    private static readonly Dictionary<string, Sprite[]> naCache = new Dictionary<string, Sprite[]>();
+
+    public static Sprite K(string name)
+    {
+        if (kCache.TryGetValue(name, out Sprite s)) return s;
+        s = Resources.Load<Sprite>("VFX/K_" + name);
+        kCache[name] = s;
+        return s;
+    }
+
+    public static Sprite[] NA(string name)
+    {
+        if (naCache.TryGetValue(name, out Sprite[] f)) return f;
+        List<Sprite> l = new List<Sprite>();
+        for (int i = 0; i < 16; i++)
+        {
+            Sprite s = Resources.Load<Sprite>("VFX/NA_" + name + "_" + i);
+            if (s == null) break;
+            l.Add(s);
+        }
+        f = l.Count > 0 ? l.ToArray() : null;
+        naCache[name] = f;
+        return f;
+    }
+
+    /// <summary>Phát một hoạt ảnh hiệu ứng (flipbook) tại pos, cao worldSize đơn vị.</summary>
+    public static void Flip(string name, Vector3 pos, float worldSize, float fps, Color tint, float angle = 0f, int order = 26)
+    {
+        Sprite[] f = NA(name);
+        if (f == null) return;
+        FlipbookRunner.Play(f, pos, worldSize, fps, tint, angle, order);
+    }
+
     // ───────────── Màu nguyên tố ─────────────
     public static Color ElementTint(SpecialElement el, Color fallback)
     {
@@ -160,7 +197,8 @@ public static class WeaponFx
                 }
                 break;
         }
-        SpecialFxRunner.SpriteFx(Spark, pos, Random.Range(0f, 90f), 0.25f, 0.55f, new Color(light.r, light.g, light.b, 0.9f), 0.12f, 23);
+        Sprite star = K("star_07") ?? Spark;
+        SpecialFxRunner.SpriteFx(star, pos, Random.Range(0f, 45f), 0.35f, 0.8f, new Color(light.r, light.g, light.b, 0.95f), 0.14f, 23);
     }
 
     /// <summary>Vụ nổ: chớp sáng + 2 vòng sóng + mảnh văng + khói + rung nhẹ.</summary>
@@ -169,6 +207,10 @@ public static class WeaponFx
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 0.6f, radius * 2.6f, new Color(1f, 0.95f, 0.8f, 0.85f), 0.18f, 24);
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 1.2f, radius * 2.4f, new Color(color.r, color.g, color.b, 0.55f), 0.35f, 23);
         SpecialFxRunner.SpriteFx(Ring, pos, 0f, radius * 0.4f, radius * 2.3f, Color.Lerp(color, Color.white, 0.4f), 0.3f, 25);
+        Flip("smoke_orange", pos, radius * 2.4f, 16f, Color.Lerp(color, Color.white, 0.35f), Random.Range(0f, 360f), 26);
+        Sprite scorch = K("scorch_02");
+        if (scorch != null)   // vết cháy xém trên mặt đất, mờ dần
+            SpecialFxRunner.SpriteFx(scorch, pos, Random.Range(0f, 360f), radius * 1.7f, radius * 1.8f, new Color(0.12f, 0.08f, 0.1f, 0.55f), 1.6f, -7, false);
         CombatVFX v = CombatVFX.Instance;
         if (v != null)
         {
@@ -192,6 +234,9 @@ public static class WeaponFx
     {
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 0.5f, radius * 2.2f, new Color(0.7f, 0.95f, 1f, 0.45f), 0.35f, 22);
         SpecialFxRunner.SpriteFx(Ring, pos, 0f, radius * 0.3f, radius * 2.05f, new Color(0.85f, 1f, 1f, 0.95f), 0.4f, 24);
+        Flip("nova", pos, radius * 2.2f, 14f, new Color(0.7f, 0.95f, 1f, 1f), 0f, 25);
+        Sprite twirl = K("twirl_01");
+        if (twirl != null) SpecialFxRunner.SpriteFx(twirl, pos, Random.Range(0f, 360f), radius * 1.2f, radius * 2f, new Color(0.8f, 1f, 1f, 0.7f), 0.45f, 24);
         CombatVFX v = CombatVFX.Instance;
         if (v == null) return;
         int n = Mathf.Clamp(Mathf.RoundToInt(12 + radius * 5f), 12, 30);
@@ -229,6 +274,7 @@ public static class WeaponFx
         for (int i = 1; i < pts.Count; i++)
         {
             SpecialFxRunner.SpriteFx(Glow, pts[i], 0f, 0.4f, 1.3f, new Color(color.r, color.g, color.b, 0.7f), 0.18f, 24);
+            Flip("thunder", pts[i] + new Vector3(0f, 0.55f, 0f), 1.5f, 26f, Color.white, 0f, 27);
             if (v != null)
                 for (int k = 0; k < 4; k++)
                     v.Emit(pts[i], Random.insideUnitCircle.normalized * Random.Range(5f, 9f), 0.14f, 2, k % 2 == 0 ? Color.white : color, 8f, default, 25);
@@ -243,6 +289,9 @@ public static class WeaponFx
         Color edge = Color.Lerp(color, Color.white, 0.35f); edge.a = 0.95f;
         SpecialFxRunner.SpriteFx(Crescent, c, ang, reach * 0.8f, reach * 1.25f, edge, 0.18f, 26, true);
         SpecialFxRunner.SpriteFx(Crescent, c + dir * 0.08f, ang, reach * 0.6f, reach * 1.05f, new Color(1f, 1f, 1f, 0.9f), 0.12f, 27, true);
+        Sprite ks = K("slash_02");
+        if (ks != null) SpecialFxRunner.SpriteFx(ks, c, ang - 90f, reach * 0.9f, reach * 1.3f, new Color(color.r, color.g, color.b, 0.85f), 0.2f, 25, true);
+        Flip("slash", origin + dir * reach * 0.7f, reach * 0.8f, 22f, Color.white, ang - 45f, 28);
         CombatVFX v = CombatVFX.Instance;
         if (v == null) return;
         for (int i = 0; i < 6; i++)
@@ -364,4 +413,56 @@ public class LightningLine : MonoBehaviour
         if (k >= 1f) { gameObject.SetActive(false); pool.Push(this); return; }
         Apply(k);
     }
+}
+
+/// <summary>Chạy các hoạt ảnh hiệu ứng ngắn (sét, nova, khói...). Dùng lại SpriteRenderer, tự tạo khi cần.</summary>
+public class FlipbookRunner : MonoBehaviour
+{
+    private class Item { public SpriteRenderer sr; public Sprite[] f; public float t, fps; public Color c; }
+    private static FlipbookRunner inst;
+    private readonly List<Item> items = new List<Item>();
+    private readonly Stack<SpriteRenderer> pool = new Stack<SpriteRenderer>();
+
+    public static void Play(Sprite[] frames, Vector3 pos, float worldSize, float fps, Color tint, float angle, int order)
+    {
+        if (inst == null) inst = new GameObject("FlipbookRunner").AddComponent<FlipbookRunner>();
+        if (inst.items.Count > 60) return;   // giới hạn để giữ FPS
+        SpriteRenderer sr = null;
+        while (inst.pool.Count > 0 && sr == null) sr = inst.pool.Pop();
+        if (sr == null)
+        {
+            GameObject g = new GameObject("Flip");
+            g.transform.SetParent(inst.transform, false);
+            sr = g.AddComponent<SpriteRenderer>();
+        }
+        sr.gameObject.SetActive(true);
+        sr.sprite = frames[0];
+        sr.sortingOrder = order;
+        sr.color = tint;
+        float h = Mathf.Max(0.01f, frames[0].bounds.size.y);
+        sr.transform.position = new Vector3(pos.x, pos.y, 0f);
+        sr.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        sr.transform.localScale = Vector3.one * (worldSize / h);
+        inst.items.Add(new Item { sr = sr, f = frames, t = 0f, fps = fps, c = tint });
+    }
+
+    private void Update()
+    {
+        float dt = Time.deltaTime;
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            Item it = items[i];
+            it.t += dt;
+            int fr = (int)(it.t * it.fps);
+            if (it.sr == null || fr >= it.f.Length)
+            {
+                if (it.sr != null) { it.sr.gameObject.SetActive(false); pool.Push(it.sr); }
+                items.RemoveAt(i);
+                continue;
+            }
+            it.sr.sprite = it.f[fr];
+        }
+    }
+
+    private void OnDestroy() { if (inst == this) inst = null; }
 }

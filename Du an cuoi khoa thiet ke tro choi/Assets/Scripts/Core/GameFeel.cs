@@ -90,11 +90,15 @@ public class GameFeel : MonoBehaviour
     {
         CombatVFX.Instance?.PlayBigBurst(pos, new Color(1f, 0.85f, 0.25f), 2.6f);
         Flash(new Color(1f, 0.9f, 0.4f, 1f), 0.35f);
+        WeaponFx.Flip("nova", pos, 3.6f, 12f, new Color(1f, 0.9f, 0.45f, 1f), 0f, 30);
+        WeaponFx.Flip("aura", pos + new Vector3(0f, 0.3f, 0f), 2.4f, 10f, new Color(1f, 0.95f, 0.6f, 1f), 0f, 31);
     }
 
     public static void OnBigKill(Vector3 pos, Color color, bool boss)
     {
         CombatVFX.Instance?.PlayBigBurst(pos, color, boss ? 4.5f : 2.4f);
+        WeaponFx.Flip("smoke2", pos, boss ? 6f : 3f, 12f, Color.Lerp(color, Color.white, 0.5f), 0f, 27);
+        WeaponFx.Flip("nova", pos, boss ? 7f : 3.5f, 14f, Color.white, 0f, 28);
         Shake(boss ? 0.45f : 0.18f, boss ? 0.6f : 0.25f);
         if (boss) Flash(Color.white, 0.6f);
     }
@@ -109,7 +113,14 @@ public class GameFeel : MonoBehaviour
     public static void Banner(string text, Color color)
     {
         if (Instance == null) return;
-        Instance.StartCoroutine(Instance.BannerRoutine(text, color));
+        Instance.StartCoroutine(Instance.BannerRoutine(text, color, true));
+    }
+
+    /// <summary>Băng rôn nhỏ (báo đợt quái): mỏng hơn, không rung màn hình.</summary>
+    public static void MinorBanner(string text, Color color)
+    {
+        if (Instance == null) return;
+        Instance.StartCoroutine(Instance.BannerRoutine(text, color, false));
     }
 
     // ─────────────── Internals ───────────────
@@ -117,7 +128,7 @@ public class GameFeel : MonoBehaviour
     private Canvas overlayCanvas;
     private float heartbeat;
 
-    private IEnumerator BannerRoutine(string text, Color color)
+    private IEnumerator BannerRoutine(string text, Color color, bool major)
     {
         if (overlayCanvas == null) yield break;
         GameObject bar = new GameObject("Banner", typeof(RectTransform), typeof(Image));
@@ -136,20 +147,21 @@ public class GameFeel : MonoBehaviour
         TextMeshProUGUI tmp = tgo.GetComponent<TextMeshProUGUI>();
         if (UIKit.TitleFont != null) UIKit.SetFont(tmp, UIKit.TitleFont);
         tmp.text = text;
-        tmp.fontSize = 64f;
+        tmp.fontSize = major ? 64f : 40f;
         tmp.alignment = TextAlignmentOptions.Center;
         tmp.color = color;
         tmp.raycastTarget = false;
         UIKit.StyleText(tmp, 0.08f);
 
-        Flash(color, 0.5f);
-        Shake(0.2f, 0.5f);
-        float t = 0f, total = 2.4f;
+        if (major) { Flash(color, 0.5f); Shake(0.2f, 0.5f); }
+        float t = 0f, total = major ? 2.4f : 1.8f;
+        float barH = major ? 120f : 72f;
         while (t < total)
         {
             t += Time.unscaledDeltaTime;
             float open = Mathf.Clamp01(t / 0.18f) * Mathf.Clamp01((total - t) / 0.3f);
-            rt.sizeDelta = new Vector2(0f, 120f * open);
+            rt.sizeDelta = new Vector2(0f, barH * open);
+            if (!major) rt.anchoredPosition = new Vector2(0f, 220f);
             bool blink = Mathf.Repeat(t * 3f, 1f) > 0.25f;
             Color c = color; c.a = open * (blink ? 1f : 0.55f);
             tmp.color = c;

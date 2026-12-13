@@ -140,8 +140,9 @@ public partial class LevelSystem : MonoBehaviour
 
         // (Bỏ +2% tốc chạy mỗi cấp: giữ nhịp game chậm, ổn định như Vampire Survivors)
 
-        float multiplier = currentLevel <= 5 ? 1.3f : (currentLevel <= 15 ? 1.45f : 1.6f);
-        expToNextLevel = Mathf.RoundToInt(expToNextLevel * multiplier) + (currentLevel * 10);
+        // Đầu trận lên cấp nhanh để sớm có nhiều kỹ năng, càng về sau càng chậm lại (kiểu Vampire Survivors)
+        float multiplier = currentLevel <= 10 ? 1.18f : (currentLevel <= 20 ? 1.32f : 1.45f);
+        expToNextLevel = Mathf.RoundToInt(expToNextLevel * multiplier) + (currentLevel * 8);
 
         if (GamePauseManager.Instance != null)
             GamePauseManager.Instance.RequestPause(PauseReason.LevelUp);

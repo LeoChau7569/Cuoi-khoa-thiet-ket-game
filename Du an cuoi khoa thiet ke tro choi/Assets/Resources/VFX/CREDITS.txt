@@ -1,0 +1,3 @@
+Kenney Particle Pack - www.kenney.nl - CC0 1.0
+Ninja Adventure Asset Pack - Pixel-boy & AAA - https://pixel-boy.itch.io/ninja-adventure-asset-pack - CC0 1.0
+(Quai: bamboo, spirit, squid, raccoon trong Resources/PixelArt/Enemies cung tu Ninja Adventure)

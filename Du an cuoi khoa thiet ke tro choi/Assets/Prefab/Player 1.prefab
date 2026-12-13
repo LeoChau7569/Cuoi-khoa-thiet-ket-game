@@ -356,7 +356,7 @@ MonoBehaviour:
   baseStats:
     statsChangeType: 0
     maxHealth: 100
-    speed: 3.2
+    speed: 3.6
     attackConfig: {fileID: 11400000, guid: 3b8e57e80da694c4bb24f3fc4d357d31, type: 2}
 --- !u!114 &7218159103960599550
 MonoBehaviour:

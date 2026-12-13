@@ -228,6 +228,9 @@ public class WaveDirector : MonoBehaviour
             }
         }
 
+        if (!bossSpawned && elapsed < totalDuration - 20f)
+            TickWaveEvents(elapsed, progress, currentEnemyCap);
+
         if (progress >= 1f && !bossSpawned)
         {
             OnTimerFinished();
@@ -351,7 +354,7 @@ public class WaveDirector : MonoBehaviour
         SpawnAtPosition((Vector2)playerTransform.position + randomDir, isElite, swarmFodder: false);
     }
 
-    private void SpawnAtPosition(Vector2 pos, bool isElite, bool swarmFodder = false)
+    private EnemyController SpawnAtPosition(Vector2 pos, bool isElite, bool swarmFodder = false, EnemyController.EnemyKind? forced = null)
     {
         // Luôn phân bổ đều quanh rìa tầm nhìn Player, không bao giờ dồn 1 cục ở (0,0)
         Vector2 desiredOffset = pos - (Vector2)playerTransform.position;
@@ -369,17 +372,98 @@ public class WaveDirector : MonoBehaviour
         {
             enemy.SetupSpecialEnemy(isElite, false);
 
-            EnemyController.EnemyKind special = isElite ? EnemyController.EnemyKind.Normal : RollSpecialKind();
+            EnemyController.EnemyKind special = isElite ? EnemyController.EnemyKind.Normal : (forced ?? RollSpecialKind());
             if (special != EnemyController.EnemyKind.Normal)
             {
                 enemy.ApplyKind(special);
-                return; // quái đặc biệt không nhận buff 'swarm fodder'
+                return enemy; // quái đặc biệt không nhận buff 'swarm fodder'
             }
 
             if (!isElite && swarmFodder)
             {
                 SwarmFodderModifier mod = obj.GetComponent<SwarmFodderModifier>() ?? obj.AddComponent<SwarmFodderModifier>();
                 mod.ApplySwarmSpeedBoost(1.22f);
+            }
+            return enemy;
+        }
+        return null;
+    }
+
+    // ═════════ ĐỢT QUÁI THEO PHÚT + TRÙM GIỮA TRẬN ═════════
+    private float nextWaveAt = 60f;
+    private int waveIndex;
+    private bool midBossSpawned;
+
+    private void TickWaveEvents(float elapsed, float progress, int cap)
+    {
+        if (!midBossSpawned && progress >= 0.5f)
+        {
+            midBossSpawned = true;
+            Vector2 dir = Random.insideUnitCircle.normalized;
+            EnemyController mb = SpawnAtPosition((Vector2)playerTransform.position + dir * spawnRadius * 0.9f, true);
+            if (mb != null)
+            {
+                mb.MakeMidBoss();
+                GameFeel.Banner("! TRÙM GIỮA TRẬN: GẤU MÈO KHỔNG LỒ !", new Color(1f, 0.65f, 0.2f));
+            }
+            nextWaveAt = Mathf.Max(nextWaveAt, elapsed + 25f);   // cho người chơi tập trung đánh trùm
+            return;
+        }
+
+        if (elapsed < nextWaveAt) return;
+        nextWaveAt += 60f;
+
+        // Vượt giới hạn quái một chút để đợt quái thực sự "tràn" tới
+        int slots = Mathf.Max(0, cap + 25 - EnemyController.ActiveCount);
+        if (slots <= 4) return;
+        float scale = 1f + 0.35f * (waveIndex / 4);
+        Vector2 p = playerTransform.position;
+        int kind = waveIndex % 4;
+        waveIndex++;
+        Color c = new Color(1f, 0.85f, 0.35f);
+
+        switch (kind)
+        {
+            case 0: // Vòng vây: quái bao quanh thành vòng tròn
+            {
+                int n = Mathf.Min(slots, Mathf.RoundToInt(26 * scale));
+                for (int i = 0; i < n; i++)
+                {
+                    float a = i * Mathf.PI * 2f / n;
+                    SpawnAtPosition(p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 9.5f, false, true, EnemyController.EnemyKind.Normal);
+                }
+                GameFeel.MinorBanner("ĐỢT " + waveIndex + ": VÒNG VÂY", c);
+                break;
+            }
+            case 1: // Bom tràn tới từ một hướng
+            {
+                int n = Mathf.Min(slots, Mathf.RoundToInt(8 * scale));
+                Vector2 d = Random.insideUnitCircle.normalized;
+                Vector2 side = new Vector2(-d.y, d.x);
+                for (int i = 0; i < n; i++)
+                    SpawnAtPosition(p + d * spawnRadius + side * ((i - n * 0.5f) * 1.2f), false, false, EnemyController.EnemyKind.Bomber);
+                GameFeel.MinorBanner("ĐỢT " + waveIndex + ": BOM TRÀN TỚI", new Color(1f, 0.6f, 0.2f));
+                break;
+            }
+            case 2: // Phục kích: phun độc + lợn húc từ nhiều phía
+            {
+                int n = Mathf.Min(slots, Mathf.RoundToInt(9 * scale));
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 d = Random.insideUnitCircle.normalized;
+                    SpawnAtPosition(p + d * spawnRadius, false, false, i % 3 == 2 ? EnemyController.EnemyKind.Charger : EnemyController.EnemyKind.Spitter);
+                }
+                GameFeel.MinorBanner("ĐỢT " + waveIndex + ": PHỤC KÍCH", new Color(0.6f, 1f, 0.4f));
+                break;
+            }
+            default: // Bầy tốc độ lao qua
+            {
+                int n = Mathf.Min(slots, Mathf.RoundToInt(16 * scale));
+                Vector2 d = Random.insideUnitCircle.normalized;
+                for (int i = 0; i < n; i++)
+                    SpawnAtPosition(p + d * spawnRadius + Random.insideUnitCircle * 2.5f, false, false, EnemyController.EnemyKind.Speedster);
+                GameFeel.MinorBanner("ĐỢT " + waveIndex + ": BẦY TỐC ĐỘ", new Color(0.5f, 0.9f, 1f));
+                break;
             }
         }
     }
