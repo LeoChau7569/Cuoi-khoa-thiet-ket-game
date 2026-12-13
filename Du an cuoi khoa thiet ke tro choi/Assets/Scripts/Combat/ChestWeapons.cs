@@ -144,7 +144,7 @@ public static class ChestWeaponLibrary
 
         Add("chest_beam", "Tia Hủy Diệt", "Những tia sáng xoay tròn quanh người, cắt đứt mọi thứ chạm vào.",
             ChestRarity.Epic, new Color(1f, 0.3f, 0.6f), "ph_bar", SpecialWeaponKind.ChestRotaryBeam,
-            8f, 0.15f, 7.5f, 2, 75f, 0.30f, 0.05f, 2, 0f);
+            8f, 0.15f, 5f, 2, 75f, 0.30f, 0.05f, 2, 0f);
     }
 
     public static ChestWeaponDef Find(string id)
@@ -765,40 +765,79 @@ public class ReaperBehavior : SpecialBehavior
 // ═════════════════════════════════════════════════════════════
 public class RotaryBeamBehavior : SpecialBehavior
 {
+    // Mỗi tia = 3 lớp: quầng màu (sprite tia), lõi trắng mảnh, đốm sáng ở đầu tia. Gốc tia nằm ở thân người chơi.
+    private class Beam { public SpriteRenderer glow, core, tip; }
+
     private static readonly List<EnemyController> buf = new List<EnemyController>(160);
-    private readonly List<SpriteRenderer> beams = new List<SpriteRenderer>();
+    private readonly List<Beam> beams = new List<Beam>();
+    private SpriteRenderer hub;
     private float angle;
     private float tick;
+    private float t;
+
+    private static SpriteRenderer Layer(string name, Sprite sp, Color c, int order)
+    {
+        GameObject go = new GameObject(name);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sp; sr.color = c; sr.sortingOrder = order;
+        return sr;
+    }
+
+    /// <summary>Đặt sprite có pivot ở giữa thành hình chữ nhật dài 'len', rộng 'w' (theo kích thước thật của sprite).</summary>
+    private static void Fit(SpriteRenderer sr, Vector2 mid, float angDeg, float len, float w, float bandFrac)
+    {
+        Vector2 sz = sr.sprite != null ? (Vector2)sr.sprite.bounds.size : Vector2.one;
+        sr.transform.position = new Vector3(mid.x, mid.y, 0f);
+        sr.transform.rotation = Quaternion.Euler(0f, 0f, angDeg);
+        sr.transform.localScale = new Vector3(len / Mathf.Max(0.01f, sz.x), w / Mathf.Max(0.01f, sz.y * bandFrac), 1f);
+    }
 
     public override void Tick(float dt)
     {
+        t += dt;
         int n = Mathf.Max(1, mgr.ScaledCount(data, level));
+        Sprite beamSp = ArtLookup.Try("ChestWeapons", "chest_beam");
         while (beams.Count < n)
         {
-            Color c = data.color; c.a = 0.75f;
-            SpriteRenderer sr = SpecialFx.MakeCircle("Beam", c, 1f, 12);
-            sr.sprite = ArtLookup.Get("ChestWeapons", "chest_beam", "ph_bar");
-            beams.Add(sr);
+            Color c = data.color;
+            beams.Add(new Beam
+            {
+                glow = Layer("Beam_Glow", beamSp != null ? beamSp : WeaponFx.Glow, new Color(c.r, c.g, c.b, 0.8f), 12),
+                core = Layer("Beam_Core", WeaponFx.Glow, new Color(1f, 0.95f, 1f, 0.95f), 13),
+                tip = Layer("Beam_Tip", WeaponFx.Glow, new Color(1f, 0.85f, 0.95f, 0.9f), 14),
+            });
         }
         while (beams.Count > n)
         {
-            Object.Destroy(beams[beams.Count - 1].gameObject);
+            Beam b = beams[beams.Count - 1];
+            Object.Destroy(b.glow.gameObject); Object.Destroy(b.core.gameObject); Object.Destroy(b.tip.gameObject);
             beams.RemoveAt(beams.Count - 1);
         }
+        if (hub == null) hub = Layer("Beam_Hub", WeaponFx.Glow, new Color(data.color.r, data.color.g, data.color.b, 0.7f), 14);
 
         Vector2 p = mgr.PlayerPos;
         float len = mgr.ScaledRadius(data, level);
-        const float width = 0.6f;
+        float width = 0.45f + 0.04f * level;
+        float pulse = 1f + 0.12f * Mathf.Sin(t * 18f);
         angle += data.baseSpeed * (1f + 0.08f * (level - 1)) * dt;
+        bool max = level >= data.maxLevel;
 
+        hub.transform.position = new Vector3(p.x, p.y, 0f);
+        hub.transform.localScale = Vector3.one * (0.9f + 0.15f * Mathf.Sin(t * 10f)) * (max ? 1.3f : 1f);
+
+        float bandFrac = beamSp != null ? 112f / 256f : 0.5f;   // dải sáng chỉ chiếm ~44% chiều cao ảnh
         for (int i = 0; i < beams.Count; i++)
         {
             float a = angle + 360f * i / beams.Count;
             Vector2 dir = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
-            Vector2 mid = p + dir * (len * 0.5f);
-            beams[i].transform.position = new Vector3(mid.x, mid.y, 0f);
-            beams[i].transform.rotation = Quaternion.Euler(0f, 0f, a);
-            beams[i].transform.localScale = new Vector3(len, width, 1f);
+            Vector2 start = p + dir * 0.35f;
+            Vector2 mid = start + dir * (len * 0.5f);
+            Beam b = beams[i];
+            Fit(b.glow, mid, a, len, width * pulse, beamSp != null ? bandFrac : 1f);
+            Fit(b.core, mid, a, len * 1.05f, width * 0.35f, 1f);
+            b.tip.transform.position = new Vector3(start.x + dir.x * len, start.y + dir.y * len, 0f);
+            b.tip.transform.localScale = Vector3.one * (0.7f + 0.25f * Mathf.Sin(t * 22f + i)) * (max ? 1.4f : 1f);
+            if (max) b.glow.color = Color.Lerp(data.color, new Color(1f, 0.9f, 0.4f), 0.5f + 0.5f * Mathf.Sin(t * 6f + i));
         }
 
         tick -= dt;
@@ -807,7 +846,7 @@ public class RotaryBeamBehavior : SpecialBehavior
 
         float dmg = mgr.ScaledDamage(data, level);
         int m = EnemySwarmManager.QueryEnemiesInRadius(p, len + 1f, buf);
-        for (int i = 0; i < m; i++)
+        for (int i = 0; i < m && i < buf.Count; i++)
         {
             EnemyController e = buf[i];
             if (e == null || e.IsDead) continue;
@@ -819,7 +858,7 @@ public class RotaryBeamBehavior : SpecialBehavior
                 float a = (angle + 360f * b / beams.Count) * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                 float along = Vector2.Dot(to, dir);
-                if (along < 0f || along > len) continue;
+                if (along < 0f || along > len + 0.35f) continue;
                 float side = Mathf.Abs(to.x * dir.y - to.y * dir.x);
                 if (side > reach) continue;
                 mgr.Hit(e, dmg);
@@ -831,7 +870,12 @@ public class RotaryBeamBehavior : SpecialBehavior
     public override void Dispose()
     {
         for (int i = 0; i < beams.Count; i++)
-            if (beams[i] != null) Object.Destroy(beams[i].gameObject);
+        {
+            if (beams[i].glow != null) Object.Destroy(beams[i].glow.gameObject);
+            if (beams[i].core != null) Object.Destroy(beams[i].core.gameObject);
+            if (beams[i].tip != null) Object.Destroy(beams[i].tip.gameObject);
+        }
         beams.Clear();
+        if (hub != null) Object.Destroy(hub.gameObject);
     }
 }

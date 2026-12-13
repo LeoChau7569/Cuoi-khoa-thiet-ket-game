@@ -52,7 +52,8 @@ public class WaveDirector : MonoBehaviour
         infinityCannonMaxEnemies = 200;
         // Nhịp ra quái kiểu Vampire Survivors: đầu trận thưa, càng về sau càng đông
         baseSpawnInterval = 1.25f;
-        minSpawnInterval = 0.32f;
+        minSpawnInterval = 0.24f;
+        maxTimeMultiplier = 3.6f;   // cuối trận quái trâu hơn rõ rệt
     }
 
     private void Start()
@@ -177,8 +178,8 @@ public class WaveDirector : MonoBehaviour
 
         int weaponTier = GetPlayerWeaponPowerTier();
         // Giới hạn quái tăng dần theo tiến độ trận: ~40 con lúc đầu -> tối đa ở cuối trận
-        float capRamp = Mathf.Lerp(0.3f, 1f, Mathf.Pow(Mathf.Clamp01(progress * 1.25f), 0.8f));
-        int currentEnemyCap = Mathf.Max(20, Mathf.RoundToInt(GetCurrentMaxEnemies(weaponTier) * capRamp * PlayerProgressStore.EnemyCapMultiplier));
+        float capRamp = Mathf.Lerp(0.3f, 1.35f, Mathf.Pow(Mathf.Clamp01(progress * 1.1f), 0.85f));   // cuối trận đông hơn hẳn
+        int currentEnemyCap = Mathf.Clamp(Mathf.RoundToInt(GetCurrentMaxEnemies(weaponTier) * capRamp * PlayerProgressStore.EnemyCapMultiplier), 20, 240);
 
         int currentEvoStep = Mathf.FloorToInt(elapsed / 20f);
         if (currentEvoStep > lastEvoStep && !bossSpawned)
@@ -245,7 +246,7 @@ public class WaveDirector : MonoBehaviour
             if (activeNow < currentEnemyCap)
             {
                 // Mật độ cao kiểu Vampire Survivors: lô đầu ván đã 5-7 con, tăng dần theo thời gian
-                int batchSize = Mathf.RoundToInt(Mathf.Lerp(2f, 9f, progress)) + Random.Range(0, 3);
+                int batchSize = Mathf.RoundToInt(Mathf.Lerp(2f, 14f, progress * progress * 0.4f + progress * 0.6f)) + Random.Range(0, 3);
                 if (weaponTier >= 2)
                     batchSize += Random.Range(4, 8);
                 else if (weaponTier == 1)
@@ -354,6 +355,36 @@ public class WaveDirector : MonoBehaviour
         SpawnAtPosition((Vector2)playerTransform.position + randomDir, isElite, swarmFodder: false);
     }
 
+#if UNITY_EDITOR
+    private int debugMidBoss;
+    /// <summary>Chỉ dùng thử trong Editor: gọi ngay trùm giữa trận kế tiếp trong danh sách.</summary>
+    public void DebugSpawnMidBoss()
+    {
+        if (playerTransform == null) return;
+        EnemyController mb = SpawnAtPosition((Vector2)playerTransform.position + Vector2.right * 7f, true);
+        if (mb != null) GameFeel.Banner("! TRÙM GIỮA TRẬN: " + mb.MakeMidBoss(debugMidBoss++) + " !", new Color(1f, 0.65f, 0.2f));
+    }
+#endif
+
+    /// <summary>Quái thường xuất hiện quanh một điểm (chiêu "gọi đàn em" của tinh anh / trùm).</summary>
+    public void SpawnMinionsAround(Vector2 center, int count, float radius)
+    {
+        if (playerTransform == null || ObjectPooler.Instance == null) return;
+        for (int i = 0; i < count; i++)
+        {
+            float a = i * Mathf.PI * 2f / Mathf.Max(1, count) + Random.Range(-0.2f, 0.2f);
+            Vector2 pos = ClampToMap(center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius);
+            GameObject obj = ObjectPooler.Instance.GetFromPool(normalEnemyTag, pos, Quaternion.identity);
+            if (obj != null && obj.TryGetComponent(out EnemyController e))
+            {
+                e.SetupSpecialEnemy(false, false);
+                EnemyController.EnemyKind k = RollSpecialKind();
+                if (k != EnemyController.EnemyKind.Normal) e.ApplyKind(k);
+                CombatVFX.Instance?.SpawnPuff(pos, new Color(0.7f, 0.4f, 1f));
+            }
+        }
+    }
+
     private EnemyController SpawnAtPosition(Vector2 pos, bool isElite, bool swarmFodder = false, EnemyController.EnemyKind? forced = null)
     {
         // Luôn phân bổ đều quanh rìa tầm nhìn Player, không bao giờ dồn 1 cục ở (0,0)
@@ -392,21 +423,34 @@ public class WaveDirector : MonoBehaviour
     // ═════════ ĐỢT QUÁI THEO PHÚT + TRÙM GIỮA TRẬN ═════════
     private float nextWaveAt = 60f;
     private int waveIndex;
-    private bool midBossSpawned;
+    // Trùm giữa trận: 4 con ở 20% / 40% / 60% / 80% trận, mỗi con một loại (hình + bộ chiêu riêng), thứ tự ngẫu nhiên
+    private static readonly float[] midBossMarks = { 0.2f, 0.4f, 0.6f, 0.8f };
+    private int midBossIndex;
+    private int[] midBossOrder;
 
     private void TickWaveEvents(float elapsed, float progress, int cap)
     {
-        if (!midBossSpawned && progress >= 0.5f)
+        if (midBossIndex < midBossMarks.Length && progress >= midBossMarks[midBossIndex])
         {
-            midBossSpawned = true;
-            Vector2 dir = Random.insideUnitCircle.normalized;
-            EnemyController mb = SpawnAtPosition((Vector2)playerTransform.position + dir * spawnRadius * 0.9f, true);
-            if (mb != null)
+            if (midBossOrder == null)
             {
-                mb.MakeMidBoss();
-                GameFeel.Banner("! TRÙM GIỮA TRẬN: GẤU MÈO KHỔNG LỒ !", new Color(1f, 0.65f, 0.2f));
+                int total = EnemyController.MidBossRosterCount;
+                midBossOrder = new int[total];
+                for (int i = 0; i < total; i++) midBossOrder[i] = i;
+                for (int i = total - 1; i > 0; i--) { int j = Random.Range(0, i + 1); int t = midBossOrder[i]; midBossOrder[i] = midBossOrder[j]; midBossOrder[j] = t; }
             }
-            nextWaveAt = Mathf.Max(nextWaveAt, elapsed + 25f);   // cho người chơi tập trung đánh trùm
+            int count = midBossIndex >= 3 ? 2 : 1;   // lần cuối ra 2 trùm cùng lúc
+            for (int k = 0; k < count; k++)
+            {
+                Vector2 dir = Random.insideUnitCircle.normalized;
+                EnemyController mb = SpawnAtPosition((Vector2)playerTransform.position + dir * spawnRadius * 0.9f, true);
+                if (mb == null) continue;
+                string name = mb.MakeMidBoss(midBossOrder[(midBossIndex + k * 2) % midBossOrder.Length]);
+                if (k == 0) GameFeel.Banner("! TRÙM GIỮA TRẬN: " + name + " !", new Color(1f, 0.65f, 0.2f));
+                else GameFeel.MinorBanner("+ " + name + " cũng tới!", new Color(1f, 0.5f, 0.3f));
+            }
+            midBossIndex++;
+            nextWaveAt = Mathf.Max(nextWaveAt, elapsed + 20f);   // cho người chơi tập trung đánh trùm
             return;
         }
 
@@ -416,7 +460,7 @@ public class WaveDirector : MonoBehaviour
         // Vượt giới hạn quái một chút để đợt quái thực sự "tràn" tới
         int slots = Mathf.Max(0, cap + 25 - EnemyController.ActiveCount);
         if (slots <= 4) return;
-        float scale = 1f + 0.35f * (waveIndex / 4);
+        float scale = 1f + 0.35f * waveIndex * 0.5f + progress * 0.8f;   // đợt sau to hơn đợt trước
         Vector2 p = playerTransform.position;
         int kind = waveIndex % 4;
         waveIndex++;

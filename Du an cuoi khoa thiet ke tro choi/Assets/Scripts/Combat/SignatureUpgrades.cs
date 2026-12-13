@@ -48,6 +48,14 @@ public static class SignatureUpgrades
     public const string IdAftershock = "sig_aftershock";
 
     private static readonly List<EnemyController> buf = new List<EnemyController>(48);
+
+    private static EnemyController[] Snapshot(int n)
+    {
+        n = Mathf.Min(n, buf.Count);
+        EnemyController[] arr = new EnemyController[Mathf.Max(0, n)];
+        for (int i = 0; i < arr.Length; i++) arr[i] = buf[i];
+        return arr;
+    }
     private static int chainDepth;
 
     public static int Stacks(string id)
@@ -225,9 +233,10 @@ public static class SignatureUpgrades
             float dmg = 12f + 10f * pyre + PlayerStats.Instance.bonusDamage * 0.5f;
             SpecialFxRunner.Flash(pos, new Color(1f, 0.78f, 0.25f, 0.85f), 0.4f, radius * 2f, 0.3f);
             int n = EnemySwarmManager.QueryEnemiesInRadius(pos, radius, buf);
-            for (int i = 0; i < n; i++)
+            EnemyController[] near = Snapshot(n);   // TakeDamage có thể giết quái -> hook lồng nhau dùng lại buf
+            for (int i = 0; i < near.Length; i++)
             {
-                EnemyController o = buf[i];
+                EnemyController o = near[i];
                 if (o == null || o == e || o.IsDead) continue;
                 if (pyre >= 2) o.ApplyBurn(6f + 3f * pyre, 3f);
                 o.TakeDamage(dmg);
@@ -243,9 +252,10 @@ public static class SignatureUpgrades
             SpecialFxRunner.Flash(pos, new Color(0.45f, 0.95f, 0.35f, 0.7f), 0.4f, radius * 2f, 0.35f);
             int n = EnemySwarmManager.QueryEnemiesInRadius(pos, radius, buf);
             int venom = Mathf.Max(1, Stacks(IdVenom));
-            for (int i = 0; i < n; i++)
+            EnemyController[] near = Snapshot(n);
+            for (int i = 0; i < near.Length; i++)
             {
-                EnemyController o = buf[i];
+                EnemyController o = near[i];
                 if (o == null || o == e || o.IsDead) continue;
                 o.ApplyPoison(2f + 2f * venom, 4f, 2 + venom);
                 o.ApplyBleed(4f + 2f * plague, 3f);

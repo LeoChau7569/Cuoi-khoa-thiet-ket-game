@@ -152,7 +152,7 @@ public partial class LevelSystem : MonoBehaviour
         // Đầu trận lên cấp nhanh để sớm có nhiều kỹ năng, càng về sau càng chậm lại (kiểu Vampire Survivors)
         // Tăng TUYẾN TÍNH như Vampire Survivors (trước là nhân lũy thừa => cuối trận gần như không lên cấp được,
         // không đủ để tối đa kỹ năng): +14/cấp đến cấp 20, +20/cấp đến cấp 40, sau đó +28/cấp
-        int step = currentLevel <= 20 ? 14 : (currentLevel <= 40 ? 20 : 28);
+        int step = currentLevel <= 20 ? 14 : (currentLevel <= 40 ? 26 : 38);
         expToNextLevel += step;
 
         if (GamePauseManager.Instance != null)

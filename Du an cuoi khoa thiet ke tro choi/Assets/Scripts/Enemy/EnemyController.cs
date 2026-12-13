@@ -25,7 +25,7 @@ public class MapEnemyThemeVisual
     public Sprite bossSprite;
 }
 
-public class EnemyController : MonoBehaviour
+public partial class EnemyController : MonoBehaviour
 {
     public static int ActiveCount => EnemySwarmManager.ActiveEnemies.Count;
     public static int ActiveEliteCount { get; private set; } = 0;
@@ -612,24 +612,7 @@ public class EnemyController : MonoBehaviour
     /// Trùm giữa trận (Gấu Mèo Khổng Lồ - hình Ninja Adventure): là Tinh Anh nhưng to, trâu gấp ~3.5 lần,
     /// dùng chung bộ chiêu có cảnh báo của Tinh Anh.
     /// </summary>
-    public void MakeMidBoss()
-    {
-        if (!isEliteEnemy) return;
-        IsMidBoss = true;
-        currentMaxHp *= 3.5f;
-        currentHp = currentMaxHp;
-        SetWorldHeightScale(GetPlayerReferenceHeight() * normalSizeRatio * 3.4f);
-        HitRadius = 1.1f;
-        if (PixelEnemyArt.ApplyId(spriteRenderer, "raccoon", "raccoon_cast", 7f))
-        {
-            hasCustomThemeVisual = true;
-            baseTintColor = Color.white;
-            if (spriteRenderer != null) spriteRenderer.color = Color.white;
-        }
-        skillCooldownTimer = 2.5f;
-        CombatVFX.Instance?.SpawnPuff(transform.position, new Color(1f, 0.7f, 0.3f));
-        CombatVFX.Instance?.Ring(transform.position, new Color(1f, 0.7f, 0.3f), 3f, 0.6f);
-    }
+    public void MakeMidBoss() { MakeMidBoss(0); }
 
     public void SetupSpecialEnemy(bool isElite, bool isBoss)
     {
@@ -710,6 +693,7 @@ public class EnemyController : MonoBehaviour
 
             currentDamage = contactDamage * (0.4f + progress * 0.6f);   // ~2.5 lần quái thường (trước: 1.35x = chạm 1 lần mất ~18 máu)
             skillCooldownTimer = 1.6f;
+            RollEliteSkills();
 
             ShowEliteOverheadHealthBar();
         }
@@ -721,7 +705,11 @@ public class EnemyController : MonoBehaviour
             if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
 
             // Kiểu Vampire Survivors: quái thường LUÔN chết trong 1 phát bắn/chém (HP < sát thương 1 đòn)
-            currentMaxHp = Mathf.Max(1f, estShotDamage * Mathf.Lerp(0.6f, 0.9f, progress));
+            // Đầu trận: chết 1 phát như Vampire Survivors. Từ ~1/3 trận trở đi quái lì dần: cuối trận cần 3-4 phát
+            float toughness = progress < 0.33f
+                ? Mathf.Lerp(0.6f, 0.9f, progress / 0.33f)
+                : Mathf.Lerp(0.9f, 3.6f, Mathf.Pow((progress - 0.33f) / 0.67f, 1.2f));
+            currentMaxHp = Mathf.Max(1f, estShotDamage * toughness);
             currentHp = currentMaxHp;
 
             // Kiểu Vampire Survivors: quái thường chậm (≈40-60% tốc độ người chơi), nguy hiểm vì ĐÔNG chứ không vì nhanh.
@@ -730,7 +718,7 @@ public class EnemyController : MonoBehaviour
             currentMoveSpeed = Mathf.Min(normalSpd, actualPlayerSpeed * 0.62f);
 
             // ~2 máu mỗi lần chạm đầu trận, tăng dần theo thời gian (trước: ~4 và tăng nhanh hơn)
-            currentDamage = contactDamage * (0.16f + progress * 0.5f + (timeMult - 1f) * 0.12f);
+            currentDamage = contactDamage * (0.16f + progress * 0.65f + progress * progress * 0.5f + (timeMult - 1f) * 0.12f);
         }
 
         if (spriteRenderer != null)
@@ -1105,8 +1093,8 @@ public class EnemyController : MonoBehaviour
         skillCooldownTimer -= dt;
         if (skillCooldownTimer <= 0f)
         {
-            skillCooldownTimer = 4.8f;   // ra chiêu thưa hơn (trước 3.2 giây)
-            StartCoroutine(CastEliteComboRoutine());
+            skillCooldownTimer = EliteSkillCooldown;   // mỗi tinh anh / trùm giữa trận có bộ chiêu riêng
+            StartCoroutine(CastNextEliteSkill());
             return;
         }
 

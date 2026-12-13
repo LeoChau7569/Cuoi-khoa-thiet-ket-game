@@ -91,6 +91,8 @@ public class LoadoutHUD : MonoBehaviour
         var kb = UnityEngine.InputSystem.Keyboard.current;
         if (kb != null && kb.f9Key.wasPressedThisFrame && ChestSystem.Instance != null && Time.timeScale > 0f)
             ChestSystem.Instance.OpenChest();
+        if (kb != null && kb.f10Key.wasPressedThisFrame && WaveDirector.Instance != null)
+            WaveDirector.Instance.DebugSpawnMidBoss();   // F10 = gọi trùm giữa trận để thử
 #endif
         refreshTimer -= Time.unscaledDeltaTime;
         if (refreshTimer <= 0f)
