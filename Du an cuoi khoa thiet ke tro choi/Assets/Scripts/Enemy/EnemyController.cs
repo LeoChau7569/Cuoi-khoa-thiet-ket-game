@@ -858,7 +858,7 @@ public partial class EnemyController : MonoBehaviour
             rootRt.anchorMin = new Vector2(0.5f, 1f);
             rootRt.anchorMax = new Vector2(0.5f, 1f);
             rootRt.pivot = new Vector2(0.5f, 1f);
-            rootRt.anchoredPosition = new Vector2(0f, -18f);
+            rootRt.anchoredPosition = new Vector2(0f, -24f);
             rootRt.sizeDelta = new Vector2(460f, 44f);
 
             GameObject titleObj = new GameObject("BossTitle", typeof(RectTransform));
@@ -2018,7 +2018,8 @@ public partial class EnemyController : MonoBehaviour
         }
 
         // Tỷ lệ rớt 5% từ quái thường (100% từ Elite/Boss), tối đa 50 cục máu cùng lúc trên sân
-        if (GetActiveHealthOrbCount() < maxActiveHealthOrbs && (isEliteEnemy || isBossEnemy || Random.value < healthOrbDropChance))
+        // Bình máu hiếm như Vampire Survivors: ~1.5% mỗi con, tối đa 10 bình nằm trên đất
+        if (GetActiveHealthOrbCount() < Mathf.Min(maxActiveHealthOrbs, 10) && (isEliteEnemy || isBossEnemy || Random.value < Mathf.Min(healthOrbDropChance, 0.015f)))
         {
             ObjectPooler.Instance.GetFromPool("Health_Orb", transform.position, Quaternion.identity);
             cachedActiveHealthOrbs++;

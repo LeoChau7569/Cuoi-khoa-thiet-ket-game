@@ -204,9 +204,44 @@ public class StatsHUD : MonoBehaviour
         Transform levelTf = parentCanvas.Find("LevelText");
         Transform timerTf = parentCanvas.Find("TimerText");
         Transform expBgTf = parentCanvas.Find("ExpBar_BG");
+        if (expBgTf == null) expBgTf = parentCanvas.Find("ExpBar_Back");   // tên thật trong prefab GameRoot
 
         float leftWidth = 190f;
-        float topMargin = -14f;
+        float topMargin = -24f;   // chừa chỗ cho thanh kinh nghiệm chạy ngang mép trên (kiểu Vampire Survivors)
+
+        // Thanh kinh nghiệm: dải ngang suốt mép trên màn hình, không bị khung máu đè lên
+        if (expBgTf != null && expBgTf.TryGetComponent(out RectTransform topExp))
+        {
+            topExp.SetParent(parentCanvas, false);
+            topExp.SetAsLastSibling();
+            topExp.anchorMin = new Vector2(0f, 1f);
+            topExp.anchorMax = new Vector2(1f, 1f);
+            topExp.pivot = new Vector2(0.5f, 1f);
+            topExp.anchoredPosition = new Vector2(0f, -4f);
+            topExp.sizeDelta = new Vector2(-24f, 14f);
+            if (topExp.TryGetComponent(out Image tBg))
+            {
+                tBg.sprite = PixelArtUITheme.BarFrameSprite;
+                tBg.type = Image.Type.Sliced;
+                tBg.color = Color.white;
+            }
+            Outline o = topExp.GetComponent<Outline>();
+            if (o != null) Destroy(o);
+            Transform tFill = topExp.Find("ExpBar_Fill");
+            if (tFill != null && tFill.TryGetComponent(out Image tFillImg))
+            {
+                tFillImg.sprite = PixelArtUITheme.BarFillSprite;
+                tFillImg.color = new Color32(52, 208, 255, 255);
+                tFillImg.type = Image.Type.Filled;
+                tFillImg.fillMethod = Image.FillMethod.Horizontal;
+                if (tFill.TryGetComponent(out RectTransform fr))
+                {
+                    fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one;
+                    fr.offsetMin = new Vector2(3f, 3f); fr.offsetMax = new Vector2(-3f, -3f);
+                }
+            }
+            expBgTf = null;   // đã xử lý, không dời xuống dưới khung cấp nữa
+        }
         float sideMargin = 16f;
 
         GameObject hpFrame = CreatePixelFrame(parentCanvas, "TopLeft_HpFrame",

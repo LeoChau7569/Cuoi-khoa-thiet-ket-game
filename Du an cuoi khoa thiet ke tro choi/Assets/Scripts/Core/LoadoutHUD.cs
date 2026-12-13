@@ -61,9 +61,10 @@ public class LoadoutHUD : MonoBehaviour
         sc.referenceResolution = new Vector2(1280f, 720f);
         sc.matchWidthOrHeight = 0.5f;
 
-        weaponRow = Row("Weapons", new Vector2(12f, -184f));
-        statRow = Row("Stats", new Vector2(12f, -184f - Slot - 8f));
+        weaponRow = Row("Weapons", new Vector2(16f, -98f));
+        statRow = Row("Stats", new Vector2(16f, -98f - Slot - 8f));
         BuildMap();
+        BuildMidBossBar();
         HideOldPanels();
     }
 
@@ -104,6 +105,7 @@ public class LoadoutHUD : MonoBehaviour
         mapTimer -= Time.unscaledDeltaTime;
         if (mapTimer <= 0f) { mapTimer = 0.25f; RefreshMarkers(); }
         UpdatePlayerDot();
+        UpdateMidBossBar();
     }
 
     // ───────────── Ô vũ khí / chỉ số ─────────────
@@ -230,7 +232,7 @@ public class LoadoutHUD : MonoBehaviour
     {
         mapRoot = NewRect("Minimap", transform);
         mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(1f, 1f);
-        mapRoot.anchoredPosition = new Vector2(-12f, -192f);
+        mapRoot.anchoredPosition = new Vector2(-16f, -108f);
         mapRoot.sizeDelta = new Vector2(MapSize + 8f, MapSize + 8f);
         Image frame = mapRoot.gameObject.AddComponent<Image>();
         frame.color = new Color(0.85f, 0.65f, 0.25f, 0.95f); frame.raycastTarget = false;
@@ -303,12 +305,76 @@ public class LoadoutHUD : MonoBehaviour
             if (!h.isActiveAndEnabled) continue;
             Mark(ref used, ToMap(h.transform.position, min, size), new Color(1f, 0.45f, 0.6f), 6f, false);
         }
+        EnemyController firstMid = null; int midCount = 0;
         foreach (EnemyController e in FindObjectsByType<EnemyController>(FindObjectsSortMode.None))
         {
             if (e == null || e.IsDead || !e.IsEliteOrBoss) continue;
+            if (e.IsMidBoss) { midCount++; if (firstMid == null || e.HpRatio < firstMid.HpRatio) firstMid = e; }
             Mark(ref used, ToMap(e.transform.position, min, size), new Color(1f, 0.2f, 0.25f), e.IsMidBoss ? 11f : 8f, true);
         }
         for (int i = used; i < markers.Count; i++) markers[i].enabled = false;
+        trackedMid = firstMid; trackedMidCount = midCount;
+    }
+
+    // ───────────── Thanh máu trùm giữa trận (giữa mép trên, dưới thanh kinh nghiệm) ─────────────
+    private RectTransform midBar;
+    private Image midFill, midFillLag;
+    private TextMeshProUGUI midTitle;
+    private EnemyController trackedMid;
+    private int trackedMidCount;
+
+    private void BuildMidBossBar()
+    {
+        midBar = NewRect("MidBossBar", transform);
+        midBar.anchorMin = midBar.anchorMax = midBar.pivot = new Vector2(0.5f, 1f);
+        midBar.anchoredPosition = new Vector2(0f, -24f);
+        midBar.sizeDelta = new Vector2(420f, 40f);
+
+        RectTransform tr = NewRect("Title", midBar);
+        tr.anchorMin = new Vector2(0f, 0.5f); tr.anchorMax = Vector2.one;
+        tr.offsetMin = tr.offsetMax = Vector2.zero;
+        midTitle = tr.gameObject.AddComponent<TextMeshProUGUI>();
+        midTitle.alignment = TextAlignmentOptions.Center;
+        midTitle.fontSize = 15f; midTitle.raycastTarget = false;
+        midTitle.color = new Color(1f, 0.75f, 0.3f);
+        UIKit.SetFont(midTitle, UIKit.TitleFont);
+        UIKit.StyleText(midTitle, 0.3f);
+
+        RectTransform br = NewRect("Bar", midBar);
+        br.anchorMin = Vector2.zero; br.anchorMax = new Vector2(1f, 0.48f);
+        br.offsetMin = br.offsetMax = Vector2.zero;
+        Image bg = br.gameObject.AddComponent<Image>();
+        bg.sprite = PixelArtUITheme.BarFrameSprite; bg.type = Image.Type.Sliced; bg.raycastTarget = false;
+
+        midFillLag = MakeFill(br, new Color(1f, 0.95f, 0.8f, 0.85f));
+        midFill = MakeFill(br, new Color(0.9f, 0.3f, 0.95f));
+        midBar.gameObject.SetActive(false);
+    }
+
+    private static Image MakeFill(RectTransform parent, Color c)
+    {
+        RectTransform fr = NewRect("Fill", parent);
+        fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one;
+        fr.offsetMin = new Vector2(3f, 3f); fr.offsetMax = new Vector2(-3f, -3f);
+        Image f = fr.gameObject.AddComponent<Image>();
+        f.sprite = PixelArtUITheme.BarFillSprite;
+        f.type = Image.Type.Filled; f.fillMethod = Image.FillMethod.Horizontal;
+        f.color = c; f.raycastTarget = false;
+        return f;
+    }
+
+    private void UpdateMidBossBar()
+    {
+        if (midBar == null) return;
+        GameObject finalBoss = GameObject.Find("Boss_TopHealthBar_HUD");
+        bool show = trackedMid != null && !trackedMid.IsDead && trackedMid.isActiveAndEnabled &&
+                    (finalBoss == null || !finalBoss.activeInHierarchy);
+        if (midBar.gameObject.activeSelf != show) midBar.gameObject.SetActive(show);
+        if (!show) return;
+        midTitle.text = trackedMid.MidBossName + (trackedMidCount > 1 ? $"  <size=12>(+{trackedMidCount - 1} trùm)</size>" : "");
+        float r = trackedMid.HpRatio;
+        midFill.fillAmount = r;
+        midFillLag.fillAmount = Mathf.Max(r, Mathf.MoveTowards(midFillLag.fillAmount, r, Time.unscaledDeltaTime * 0.6f));
     }
 
     private void Mark(ref int used, Vector2 p, Color c, float size, bool pulse)

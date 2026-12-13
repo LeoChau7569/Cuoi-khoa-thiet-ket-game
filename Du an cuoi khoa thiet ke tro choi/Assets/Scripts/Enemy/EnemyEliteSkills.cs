@@ -19,17 +19,17 @@ public partial class EnemyController
 
     private static readonly MidBossDef[] MidBossRoster =
     {
-        new MidBossDef { id = "raccoon", castId = "raccoon_cast", name = "GẤU MÈO KHỔNG LỒ", color = new Color(1f, 0.65f, 0.2f), fps = 7f, size = 3.4f, hp = 3.5f,
+        new MidBossDef { id = "raccoon", castId = "raccoon_cast", name = "GẤU MÈO KHỔNG LỒ", color = new Color(1f, 0.65f, 0.2f), fps = 7f, size = 2.4f, hp = 3.5f,
             skills = new[] { EliteSkill.GroundSlam, EliteSkill.TripleDash, EliteSkill.Summon } },
-        new MidBossDef { id = "spirit", castId = null, name = "HỒN MA CỔ THỤ", color = new Color(0.55f, 0.95f, 1f), fps = 8f, size = 3.2f, hp = 3.2f,
+        new MidBossDef { id = "spirit", castId = null, name = "HỒN MA CỔ THỤ", color = new Color(0.55f, 0.95f, 1f), fps = 8f, size = 2.3f, hp = 3.2f,
             skills = new[] { EliteSkill.Blink, EliteSkill.RingBurst, EliteSkill.Spiral } },
-        new MidBossDef { id = "squid", castId = null, name = "MỰC KHỔNG LỒ", color = new Color(0.75f, 0.45f, 1f), fps = 8f, size = 3.3f, hp = 3.6f,
+        new MidBossDef { id = "squid", castId = null, name = "MỰC KHỔNG LỒ", color = new Color(0.75f, 0.45f, 1f), fps = 8f, size = 2.4f, hp = 3.6f,
             skills = new[] { EliteSkill.StrikeRain, EliteSkill.Spiral, EliteSkill.RingBurst } },
-        new MidBossDef { id = "lich", castId = "lich_cast", name = "PHÁP SƯ XƯƠNG", color = new Color(0.6f, 1f, 0.55f), fps = 7f, size = 3.3f, hp = 3.4f,
+        new MidBossDef { id = "lich", castId = "lich_cast", name = "PHÁP SƯ XƯƠNG", color = new Color(0.6f, 1f, 0.55f), fps = 7f, size = 2.4f, hp = 3.4f,
             skills = new[] { EliteSkill.Summon, EliteSkill.StrikeRain, EliteSkill.Blink } },
-        new MidBossDef { id = "magma_demon", castId = "magma_demon_cast", name = "QUỶ DUNG NHAM", color = new Color(1f, 0.4f, 0.15f), fps = 7f, size = 3.5f, hp = 4f,
+        new MidBossDef { id = "magma_demon", castId = "magma_demon_cast", name = "QUỶ DUNG NHAM", color = new Color(1f, 0.4f, 0.15f), fps = 7f, size = 2.5f, hp = 4f,
             skills = new[] { EliteSkill.FanDash, EliteSkill.StrikeRain, EliteSkill.GroundSlam } },
-        new MidBossDef { id = "bamboo", castId = null, name = "TRE YÊU NGÀN NĂM", color = new Color(0.55f, 0.9f, 0.3f), fps = 8f, size = 3.3f, hp = 3.8f,
+        new MidBossDef { id = "bamboo", castId = null, name = "TRE YÊU NGÀN NĂM", color = new Color(0.55f, 0.9f, 0.3f), fps = 8f, size = 2.4f, hp = 3.8f,
             skills = new[] { EliteSkill.TripleDash, EliteSkill.RingBurst, EliteSkill.Summon } },
     };
 
@@ -67,7 +67,7 @@ public partial class EnemyController
         currentHp = currentMaxHp;
         currentDamage *= 1.15f + p * 0.4f;
         SetWorldHeightScale(GetPlayerReferenceHeight() * normalSizeRatio * d.size);
-        HitRadius = 1.1f;
+        HitRadius = 0.85f;
         if (PixelEnemyArt.ApplyId(spriteRenderer, d.id, d.castId, d.fps))
         {
             hasCustomThemeVisual = true;
