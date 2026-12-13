@@ -2,6 +2,11 @@ using UnityEngine;
 
 public class TreasureChest : MonoBehaviour
 {
+    /// <summary>Danh sách rương đang nằm trên bản đồ (thay cho việc quét toàn bộ Transform).</summary>
+    public static readonly System.Collections.Generic.List<TreasureChest> Active = new System.Collections.Generic.List<TreasureChest>(8);
+    private void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
+    private void OnDisable() { Active.Remove(this); }
+
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (other.CompareTag("Player") && ChestSystem.Instance != null)

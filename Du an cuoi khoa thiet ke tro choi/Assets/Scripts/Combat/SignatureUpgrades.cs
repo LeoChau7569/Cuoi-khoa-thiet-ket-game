@@ -57,6 +57,9 @@ public static class SignatureUpgrades
         return arr;
     }
     private static int chainDepth;
+    /// <summary>Ngoài chuỗi phản ứng thì độ sâu luôn = 0. Nếu một lần TakeDamage ném lỗi giữa chừng, bộ đếm có thể kẹt
+    /// ở số dương và vô hiệu hóa vĩnh viễn hiệu ứng lan; runner gọi hàm này mỗi khung hình để tự phục hồi.</summary>
+    public static void ResetChainDepth() { chainDepth = 0; }
 
     public static int Stacks(string id)
     {
@@ -396,6 +399,7 @@ public class SignatureRunner : MonoBehaviour
 
     private void Update()
     {
+        SignatureUpgrades.ResetChainDepth();
         if (Time.timeScale <= 0f) return;
 
         int lv = SignatureUpgrades.Stacks(SignatureUpgrades.IdSmite);

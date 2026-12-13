@@ -9,6 +9,8 @@ using UnityEngine;
 public class HazardDirector : MonoBehaviour
 {
     private float timer = 30f;
+    private GameObject playerObj;
+    private GameObject PlayerObj => playerObj != null ? playerObj : (playerObj = GameObject.FindGameObjectWithTag("Player"));
     private int waves;
 
     private void Update()
@@ -26,7 +28,7 @@ public class HazardDirector : MonoBehaviour
 
     private IEnumerator Shower(float p, bool big)
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerObj;
         if (player == null) yield break;
         if (big) GameFeel.MinorBanner("! MƯA SAO BĂNG — DI CHUYỂN !", new Color(1f, 0.45f, 0.3f));
 
@@ -52,7 +54,7 @@ public class HazardDirector : MonoBehaviour
         CombatVFX.Instance?.Ring(at, new Color(1f, 0.6f, 0.2f), radius * 1.3f, 0.35f);
         CombatVFX.Instance?.PlayDeathBurst(at, new Color(1f, 0.45f, 0.1f));
         AudioManager.Instance?.PlaySkill("boom", 0.35f);
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        GameObject player = PlayerObj;
         if (player != null && PlayerHealth.Instance != null &&
             Vector2.Distance(player.transform.position, at) <= radius * 0.9f)
         {

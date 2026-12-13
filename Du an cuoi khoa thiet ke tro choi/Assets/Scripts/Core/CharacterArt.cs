@@ -46,11 +46,16 @@ public static class CharacterArt
         }
         else if (ci.basicAttack == BasicAttackStyle.ShortSlash)
         {
-            // đòn chém là một hình elip
-            w.sprite = ArtLookup.Try("Projectiles", "slash_ellipse") ?? ArtLookup.Placeholder("ph_circle") ?? SpecialFx.Circle;
-            w.size = new Vector2(50f, 20f);
-            w.rotation = 25f;
-            w.color = new Color(1f, 0.3f, 0.4f, 0.95f);
+            // icon thanh kiếm thật (trước đây tìm "slash_ellipse" không có nên rơi về chấm tròn đỏ)
+            w.sprite = ArtLookup.Try("Weapons", "KiemChemNgan");
+            w.size = new Vector2(34f, 34f);
+            if (w.sprite == null)
+            {
+                w.sprite = ArtLookup.Try("Projectiles", "slash_ellipse") ?? ArtLookup.Placeholder("ph_circle") ?? SpecialFx.Circle;
+                w.size = new Vector2(50f, 20f);
+                w.rotation = 25f;
+                w.color = new Color(1f, 0.3f, 0.4f, 0.95f);
+            }
         }
         else if (ci.hasStartSpecial)
         {

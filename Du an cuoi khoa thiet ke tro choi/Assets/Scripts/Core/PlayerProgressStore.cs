@@ -23,6 +23,26 @@ public class ArcanaCardConfig
 
 public static class PlayerProgressStore
 {
+    // ── Bộ nhớ đệm PlayerPrefs (số nguyên) ──
+    // PlayerPrefs trên Windows đọc từ Registry: rất chậm nếu gọi mỗi khung hình (HUD đọc Gold, WaveDirector đọc chế độ chơi...).
+    private static readonly System.Collections.Generic.Dictionary<string, int> intCache = new System.Collections.Generic.Dictionary<string, int>();
+    private static bool quitHooked;
+
+    private static int GetIntC(string key, int def)
+    {
+        if (intCache.TryGetValue(key, out int v)) return v;
+        v = PlayerPrefs.GetInt(key, def);
+        intCache[key] = v;
+        return v;
+    }
+
+    private static void SetIntC(string key, int value)
+    {
+        intCache[key] = value;
+        PlayerPrefs.SetInt(key, value);
+        if (!quitHooked) { quitHooked = true; Application.quitting += PlayerPrefs.Save; }
+    }
+
     /// <summary>3 chế độ: Dễ 5 phút / Thường 10 phút (mặc định) / Khó 15 phút.</summary>
     public static readonly int[] RunDurationMilestones = { 5, 10, 15 };
     public static readonly string[] RunModeNames = { "DỄ", "THƯỜNG", "KHÓ" };
@@ -100,26 +120,26 @@ public static class PlayerProgressStore
     public static float Char1BonusAspd => GameBalanceConfig.Instance != null ? GameBalanceConfig.Instance.Char1BonusAspd : 0.15f;
     public static float Char3BonusDmg => GameBalanceConfig.Instance != null ? GameBalanceConfig.Instance.Char3BonusDmg : 15f;
 
-    public static bool HasSavedProgress => PlayerPrefs.GetInt(HasSaveKey, 0) == 1;
-    public static bool HasSelectedDuration => PlayerPrefs.GetInt(HasDurationKey, 0) == 1;
+    public static bool HasSavedProgress => GetIntC(HasSaveKey, 0) == 1;
+    public static bool HasSelectedDuration => GetIntC(HasDurationKey, 0) == 1;
 
     public static int Gold
     {
-        get => PlayerPrefs.GetInt(GoldKey, 500);
-        set { PlayerPrefs.SetInt(GoldKey, Mathf.Max(0, value)); MarkSaved(); }
+        get => GetIntC(GoldKey, 500);
+        set { SetIntC(GoldKey, Mathf.Max(0, value)); MarkSaved(); }
     }
 
     public static int SelectedRunDurationMinutes
     {
         get
         {
-            int stored = PlayerPrefs.GetInt(DurationMinKey, 10);
+            int stored = GetIntC(DurationMinKey, 10);
             return stored <= 7 ? 5 : (stored <= 12 ? 10 : 15);   // dữ liệu cũ (3..30 phút) tự quy về 3 chế độ
         }
         set
         {
-            PlayerPrefs.SetInt(DurationMinKey, value <= 7 ? 5 : (value <= 12 ? 10 : 15));
-            PlayerPrefs.SetInt(HasDurationKey, 1);
+            SetIntC(DurationMinKey, value <= 7 ? 5 : (value <= 12 ? 10 : 15));
+            SetIntC(HasDurationKey, 1);
             MarkSaved();
         }
     }
@@ -128,14 +148,14 @@ public static class PlayerProgressStore
 
     public static int SelectedMapIndex
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(MapKey, 0), 0, 1);
-        set { PlayerPrefs.SetInt(MapKey, Mathf.Clamp(value, 0, 1)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(MapKey, 0), 0, 1);
+        set { SetIntC(MapKey, Mathf.Clamp(value, 0, 1)); MarkSaved(); }
     }
 
     public static int SelectedCharacterIndex
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(CharKey, 0), 0, CharacterCatalog.Count - 1);
-        set { PlayerPrefs.SetInt(CharKey, Mathf.Clamp(value, 0, CharacterCatalog.Count - 1)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(CharKey, 0), 0, CharacterCatalog.Count - 1);
+        set { SetIntC(CharKey, Mathf.Clamp(value, 0, CharacterCatalog.Count - 1)); MarkSaved(); }
     }
 
     public static string EquippedArcanaId
@@ -430,32 +450,32 @@ public static class PlayerProgressStore
     // ── NÂNG CẤP BASE STAT & THỬ THÁCH NHÂN VẬT ─────────────────
     public static int UpgradeDmgLevel
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(UpgDmgKey, 0), 0, MaxUpgradeLevel);
-        set { PlayerPrefs.SetInt(UpgDmgKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(UpgDmgKey, 0), 0, MaxUpgradeLevel);
+        set { SetIntC(UpgDmgKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
     }
 
     public static int UpgradeAspdLevel
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(UpgAspdKey, 0), 0, MaxUpgradeLevel);
-        set { PlayerPrefs.SetInt(UpgAspdKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(UpgAspdKey, 0), 0, MaxUpgradeLevel);
+        set { SetIntC(UpgAspdKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
     }
 
     public static int UpgradeSpdLevel
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(UpgSpdKey, 0), 0, MaxUpgradeLevel);
-        set { PlayerPrefs.SetInt(UpgSpdKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(UpgSpdKey, 0), 0, MaxUpgradeLevel);
+        set { SetIntC(UpgSpdKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
     }
 
     public static int UpgradeHpLevel
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(UpgHpKey, 0), 0, MaxUpgradeLevel);
-        set { PlayerPrefs.SetInt(UpgHpKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
+        get => Mathf.Clamp(GetIntC(UpgHpKey, 0), 0, MaxUpgradeLevel);
+        set { SetIntC(UpgHpKey, Mathf.Clamp(value, 0, MaxUpgradeLevel)); MarkSaved(); }
     }
 
-    public static int MaxLevelReached => PlayerPrefs.GetInt(MaxLevelKey, 1);
-    public static int Lv15ReachCount => PlayerPrefs.GetInt(Lv15ReachCountKey, 0);
-    public static int TotalChestsOpened => PlayerPrefs.GetInt(ChestsOpenedKey, 0);
-    public static int BossesDefeated => PlayerPrefs.GetInt(BossDefeatedKey, 0);
+    public static int MaxLevelReached => GetIntC(MaxLevelKey, 1);
+    public static int Lv15ReachCount => GetIntC(Lv15ReachCountKey, 0);
+    public static int TotalChestsOpened => GetIntC(ChestsOpenedKey, 0);
+    public static int BossesDefeated => GetIntC(BossDefeatedKey, 0);
 
     public static bool IsCharacterUnlocked(int charIndex)
     {
@@ -468,40 +488,38 @@ public static class PlayerProgressStore
         bool changed = false;
         if (level > MaxLevelReached)
         {
-            PlayerPrefs.SetInt(MaxLevelKey, level);
+            SetIntC(MaxLevelKey, level);
             changed = true;
         }
 
         if (!recordedTargetLevelInCurrentRun && level >= TargetLevelForMilestone)
         {
             recordedTargetLevelInCurrentRun = true;
-            PlayerPrefs.SetInt(Lv15ReachCountKey, Lv15ReachCount + 1);
+            SetIntC(Lv15ReachCountKey, Lv15ReachCount + 1);
             changed = true;
         }
 
-        if (changed)
-            PlayerPrefs.Save();
+        // không ghi đĩa ngay mỗi lần lên cấp (gây khựng); lưu khi hết trận / thoát game
     }
 
     public static void RecordChestOpened()
     {
-        PlayerPrefs.SetInt(ChestsOpenedKey, TotalChestsOpened + 1);
-        PlayerPrefs.Save();
+        SetIntC(ChestsOpenedKey, TotalChestsOpened + 1);   // ghi đĩa khi hết trận / thoát game (tránh khựng khi mở rương)
     }
 
     public static void RecordBossDefeated()
     {
-        PlayerPrefs.SetInt(BossDefeatedKey, BossesDefeated + 1);
+        SetIntC(BossDefeatedKey, BossesDefeated + 1);
         PlayerPrefs.Save();
     }
 
     // ── GRAPHICS & GAMEPLAY SETTINGS ────────────────────────────
     public static bool IsFullscreen
     {
-        get => PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) == 1;
+        get => GetIntC(FullscreenKey, Screen.fullScreen ? 1 : 0) == 1;
         set
         {
-            PlayerPrefs.SetInt(FullscreenKey, value ? 1 : 0);
+            SetIntC(FullscreenKey, value ? 1 : 0);
             if (value)
             {
                 Resolution native = Screen.currentResolution;
@@ -517,26 +535,26 @@ public static class PlayerProgressStore
 
     public static int TargetFps
     {
-        get => PlayerPrefs.GetInt(TargetFpsKey, 60);
-        set { PlayerPrefs.SetInt(TargetFpsKey, value); Application.targetFrameRate = value; PlayerPrefs.Save(); }
+        get => GetIntC(TargetFpsKey, 60);
+        set { SetIntC(TargetFpsKey, value); Application.targetFrameRate = value; PlayerPrefs.Save(); }
     }
 
     public static bool EnableScreenShake
     {
-        get => PlayerPrefs.GetInt(ScreenShakeKey, 1) == 1;
-        set { PlayerPrefs.SetInt(ScreenShakeKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        get => GetIntC(ScreenShakeKey, 1) == 1;
+        set { SetIntC(ScreenShakeKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
     public static bool ShowDamageNumbers
     {
-        get => PlayerPrefs.GetInt(DamageNumbersKey, 1) == 1;
-        set { PlayerPrefs.SetInt(DamageNumbersKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        get => GetIntC(DamageNumbersKey, 1) == 1;
+        set { SetIntC(DamageNumbersKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
     public static bool AutoPauseOnFocusLoss
     {
-        get => PlayerPrefs.GetInt(AutoPauseFocusKey, 1) == 1;
-        set { PlayerPrefs.SetInt(AutoPauseFocusKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        get => GetIntC(AutoPauseFocusKey, 1) == 1;
+        set { SetIntC(AutoPauseFocusKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
     public static void ApplySystemSettingsOnBoot()
@@ -589,7 +607,7 @@ public static class PlayerProgressStore
 
     private static void MarkSaved()
     {
-        PlayerPrefs.SetInt(HasSaveKey, 1);
+        SetIntC(HasSaveKey, 1);
         PlayerPrefs.Save();
         OnProgressChanged?.Invoke();
     }

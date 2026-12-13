@@ -69,7 +69,8 @@ public static class GameLibrary
         d.TryGetValue(id, out int c); d[id] = c + 1;
         unsavedKills++;
         RecordEnemySeen(id);
-        if (unsavedKills >= 25 || id == "elite" || id == "boss") Flush();
+        // ghi vào bộ nhớ mỗi 200 con; ghi xuống đĩa khi đổi scene / thoát (trước đây ghi đĩa mỗi 25 con => khựng giữa trận)
+        if (unsavedKills >= 200) { Save(EnemiesKilledKey, killCache); unsavedKills = 0; }
     }
 
     /// <summary>Ghi nốt số quái đã hạ xuống PlayerPrefs (tự gọi khi đổi scene / thoát game).</summary>

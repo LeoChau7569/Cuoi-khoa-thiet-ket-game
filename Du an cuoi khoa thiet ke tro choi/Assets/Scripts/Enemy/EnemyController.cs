@@ -192,8 +192,12 @@ public partial class EnemyController : MonoBehaviour
 
         if (playerTransform == null)
         {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) playerTransform = playerObj.transform;
+            if (sharedPlayer == null)
+            {
+                GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                if (playerObj != null) sharedPlayer = playerObj.transform;
+            }
+            playerTransform = sharedPlayer;
         }
 
         isDead = false;
@@ -299,21 +303,36 @@ public partial class EnemyController : MonoBehaviour
         }
     }
 
+    // Người chơi dùng chung cho mọi quái (tránh FindGameObjectWithTag mỗi lần quái hồi sinh từ pool)
+    private static Transform sharedPlayer;
+    // Chiều cao nhân vật đo 1 lần rồi giữ cố định: trước đây đo lại mỗi lần sinh quái nên kích thước quái
+    // dao động theo khung hoạt ảnh của nhân vật, và tốn GetComponentInChildren mỗi con
+    private static float cachedPlayerHeight;
+    private static Transform cachedHeightOwner;
+
     private float GetPlayerReferenceHeight()
     {
         if (playerTransform == null)
         {
             GameObject p = GameObject.FindGameObjectWithTag("Player");
-            if (p != null) playerTransform = p.transform;
+            if (p != null) playerTransform = sharedPlayer = p.transform;
         }
         if (playerTransform != null)
         {
+            if (cachedHeightOwner == playerTransform && cachedPlayerHeight > 0.1f) return cachedPlayerHeight;
             SpriteRenderer pSr = playerTransform.GetComponentInChildren<SpriteRenderer>();
             if (pSr != null && pSr.bounds.size.y > 0.1f)
-                return pSr.bounds.size.y;
+            {
+                cachedHeightOwner = playerTransform;
+                cachedPlayerHeight = pSr.bounds.size.y;
+                return cachedPlayerHeight;
+            }
         }
         return 0.95f;
     }
+
+    /// <summary>Thanh máu trùm cuối đang hiện (HUD trùm giữa trận nhường chỗ).</summary>
+    public static bool BossBarVisible => bossHudRoot != null && bossHudRoot.activeInHierarchy;
 
     private float GetPlayerReferenceSpeed()
     {
@@ -1285,7 +1304,7 @@ public partial class EnemyController : MonoBehaviour
                 : (Vector2)playerTransform.position + Random.insideUnitCircle * 7.2f;
 
             targetPos = ClampPosToMap(targetPos);
-            StartCoroutine(SpawnSingleMeteorStrike(targetPos, blastRadius, currentDamage * 1.05f, 0.82f));
+            RunDetached(SpawnSingleMeteorStrike(targetPos, blastRadius, currentDamage * 1.05f, 0.82f));
             yield return new WaitForSeconds(0.09f);
         }
 
@@ -1324,6 +1343,7 @@ public partial class EnemyController : MonoBehaviour
         float t = 0f;
         while (t < teleDuration)
         {
+            if (warnRoot == null) yield break;   // scene đã đổi / bị dọn
             t += Time.deltaTime;
             float ratio = Mathf.Clamp01(t / teleDuration);
             float pulse = Mathf.PingPong(t * 10f, 1f);
@@ -1334,6 +1354,7 @@ public partial class EnemyController : MonoBehaviour
             yield return null;
         }
 
+        if (warnRoot == null) yield break;
         SpawnShockwaveRing(strikePos, radius, new Color(1f, 0.65f, 0.15f, 0.95f));
         CombatVFX.Instance?.PlayDeathBurst(strikePos, new Color(1f, 0.42f, 0.08f, 1f));
 
@@ -1961,16 +1982,8 @@ public partial class EnemyController : MonoBehaviour
             return cachedActiveHealthOrbs;
 
         lastOrbCountCheckTime = Time.unscaledTime;
-        int count = 0;
-        var renderers = GameObject.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            SpriteRenderer sr = renderers[i];
-            if (sr != null && sr.gameObject.activeInHierarchy && sr.name.Contains("Health_Orb"))
-                count++;
-        }
-        cachedActiveHealthOrbs = count;
-        return count;
+        cachedActiveHealthOrbs = HealthPickup.Active.Count;   // trước đây quét mọi SpriteRenderer trong scene mỗi 0.25 giây
+        return cachedActiveHealthOrbs;
     }
 
     /// <summary>Màu hạt nổ theo loại quái / map (dơi tím ở Hầm Ngục, dung nham cam ở Hang Dung Nham...).</summary>
@@ -2295,6 +2308,7 @@ public class EpicDamagePopup : MonoBehaviour
 
     public static void Spawn(Vector3 worldPos, float dmgAmount, bool isCrit, bool isBossHit, bool isKill)
     {
+        if (!PlayerProgressStore.ShowDamageNumbers) return;   // tôn trọng tùy chọn "Damage Numbers" trong Cài đặt (trước đây bật/tắt không có tác dụng)
         if (activePopups >= 48 && !isBossHit && !isKill) return;
 
         EpicDamagePopup popup = null;

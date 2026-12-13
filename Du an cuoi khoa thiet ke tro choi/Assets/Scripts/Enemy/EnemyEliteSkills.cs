@@ -85,6 +85,16 @@ public partial class EnemyController
         return d.name;
     }
 
+    /// <summary>
+    /// Chạy coroutine trên CombatVFX (sống suốt game) thay vì trên chính con quái: khi quái chết giữa chừng,
+    /// StopAllCoroutines() sẽ không cắt ngang làm vòng cảnh báo kẹt lại vĩnh viễn trên bản đồ.
+    /// </summary>
+    private void RunDetached(IEnumerator routine)
+    {
+        if (CombatVFX.Instance != null) CombatVFX.Instance.StartCoroutine(routine);
+        else StartCoroutine(routine);
+    }
+
     private float EliteSkillCooldown => IsMidBoss ? 3.0f : 4.6f;
 
     private IEnumerator CastNextEliteSkill()
@@ -159,7 +169,7 @@ public partial class EnemyController
         if (!BeginCast(1.0f)) yield break;
         float r = IsMidBoss ? 3.6f : 2.6f;
         Vector2 at = transform.position;
-        StartCoroutine(SpawnSingleMeteorStrike(at, r, currentDamage * 1.1f, 1.0f));
+        RunDetached(SpawnSingleMeteorStrike(at, r, currentDamage * 1.1f, 1.0f));
         Vector3 baseScale = transform.localScale;
         float t = 0f;
         while (t < 1.0f && !isDead)
@@ -243,7 +253,7 @@ public partial class EnemyController
                 ? (Vector2)playerTransform.position
                 : (Vector2)playerTransform.position + Random.insideUnitCircle * 4.5f;
             Vector3 cl = ClampPosToMap(new Vector3(tp.x, tp.y, 0f));
-            StartCoroutine(SpawnSingleMeteorStrike(cl, IsMidBoss ? 1.9f : 1.6f, currentDamage * 0.9f, 1.0f));
+            RunDetached(SpawnSingleMeteorStrike(cl, IsMidBoss ? 1.9f : 1.6f, currentDamage * 0.9f, 1.0f));
             yield return WaitAlive(0.14f);
         }
         yield return WaitAlive(0.5f);

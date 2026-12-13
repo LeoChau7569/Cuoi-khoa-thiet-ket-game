@@ -185,6 +185,7 @@ public class CombatVFX : MonoBehaviour
     public void PlayHitEffect(SpriteRenderer targetRenderer, Vector3 hitPos, float damage, bool isCrit = false)
     {
         PlayHitSpark(hitPos, isCrit ? new Color(1f, 0.3f, 0.1f) : new Color(1f, 0.9f, 0.3f));
+        if (!PlayerProgressStore.ShowDamageNumbers) return;
         TextMeshPro tmp = GetPopup();
         tmp.transform.position = hitPos + new Vector3(Random.Range(-0.35f, 0.35f), 0.4f, 0f);
         tmp.text = isCrit ? $"{Mathf.RoundToInt(damage)}!" : Mathf.RoundToInt(damage).ToString();

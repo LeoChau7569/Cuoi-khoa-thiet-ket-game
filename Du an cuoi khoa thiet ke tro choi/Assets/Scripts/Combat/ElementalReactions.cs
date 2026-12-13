@@ -158,9 +158,9 @@ public class MagneticField : MonoBehaviour
         scanTimer = 0.08f;
 
         scanBuf.Clear();
-        Bullet[] all = FindObjectsByType<Bullet>(FindObjectsSortMode.None);
+        var all = Bullet.Active;
         float r2 = Radius * Radius;
-        for (int i = 0; i < all.Length; i++)
+        for (int i = all.Count - 1; i >= 0; i--)
         {
             Bullet b = all[i];
             if (b == null || b.IsCaptured) continue;

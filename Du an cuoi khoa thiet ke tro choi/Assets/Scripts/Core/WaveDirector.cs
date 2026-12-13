@@ -281,11 +281,13 @@ public class WaveDirector : MonoBehaviour
 
     private bool ScanForUncollectedChest()
     {
-        foreach (Transform tf in FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        // dùng danh sách rương đang hoạt động thay vì quét mọi Transform trong scene
+        var list = TreasureChest.Active;
+        for (int i = 0; i < list.Count; i++)
         {
-            if (tf == null || !tf.gameObject.activeInHierarchy) continue;
-            if (tf.name.Contains(chestPoolTag) && tf.TryGetComponent(out SpriteRenderer sr) && sr.enabled)
-                return true;
+            TreasureChest c = list[i];
+            if (c == null || !c.gameObject.activeInHierarchy) continue;
+            if (!c.TryGetComponent(out SpriteRenderer sr) || sr.enabled) return true;
         }
         return false;
     }

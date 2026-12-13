@@ -10,6 +10,11 @@ public enum BulletVisualStyle
 
 public class Bullet : MonoBehaviour
 {
+    /// <summary>Đạn đang bay (để Từ Trường bắt đạn mà không phải FindObjectsByType mỗi 0.08 giây).</summary>
+    public static readonly System.Collections.Generic.List<Bullet> Active = new System.Collections.Generic.List<Bullet>(256);
+    private void OnEnable() { Active.Add(this); }
+    private void OnDisable() { Active.Remove(this); }
+
     [SerializeField] private float speed = 16f;
     [SerializeField] private float lifeTime = 1.35f;
 

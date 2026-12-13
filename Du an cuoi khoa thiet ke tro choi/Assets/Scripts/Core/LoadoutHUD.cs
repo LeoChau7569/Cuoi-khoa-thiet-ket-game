@@ -21,6 +21,7 @@ public class LoadoutHUD : MonoBehaviour
     private readonly List<SlotView> weaponSlots = new List<SlotView>();
     private readonly List<SlotView> statSlots = new List<SlotView>();
     private float refreshTimer, mapTimer;
+    private int hideTries;
 
     private RectTransform mapRoot, mapArea;
     private RectTransform playerDot, viewFrame;
@@ -95,7 +96,7 @@ public class LoadoutHUD : MonoBehaviour
         {
             refreshTimer = 0.15f;
             RefreshSlots();
-            if (Time.frameCount % 20 == 0) HideOldPanels();
+            if (hideTries < 20) { hideTries++; HideOldPanels(); }   // chỉ vài giây đầu (HUD cũ có thể dựng trễ)
         }
         mapTimer -= Time.unscaledDeltaTime;
         if (mapTimer <= 0f) { mapTimer = 0.25f; RefreshMarkers(); }
@@ -278,15 +279,22 @@ public class LoadoutHUD : MonoBehaviour
         return new Vector2(Mathf.Clamp01((world.x - min.x) / size.x) * s, Mathf.Clamp01((world.y - min.y) / size.y) * s);
     }
 
+    private Transform player;
+    private Camera cam;
+
     private void UpdatePlayerDot()
     {
         if (playerDot == null || !MapBounds(out Vector2 min, out Vector2 size)) return;
-        GameObject p = GameObject.FindGameObjectWithTag("Player");
-        if (p == null) return;
-        playerDot.anchoredPosition = ToMap(p.transform.position, min, size);
+        if (player == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p == null) return;
+            player = p.transform;
+        }
+        playerDot.anchoredPosition = ToMap(player.position, min, size);
         float blink = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 8f);
         playerDot.localScale = Vector3.one * blink * 1.2f;
-        Camera cam = Camera.main;
+        if (cam == null) cam = Camera.main;
         if (cam != null && cam.orthographic)
         {
             float h = cam.orthographicSize * 2f, w = h * cam.aspect;
@@ -300,22 +308,28 @@ public class LoadoutHUD : MonoBehaviour
         if (!MapBounds(out Vector2 min, out Vector2 size)) return;
         int used = 0;
         arrowTargets.Clear();
-        foreach (TreasureChest c in FindObjectsByType<TreasureChest>(FindObjectsSortMode.None))
+        var chests = TreasureChest.Active;
+        for (int ci = 0; ci < chests.Count; ci++)
         {
-            if (!c.isActiveAndEnabled) continue;
+            TreasureChest c = chests[ci];
+            if (c == null || !c.isActiveAndEnabled) continue;
             SpriteRenderer sr = c.GetComponent<SpriteRenderer>();
             if (sr != null && !sr.enabled) continue;
             arrowTargets.Add((c.transform, new Color(1f, 0.82f, 0.2f)));
             Mark(ref used, ToMap(c.transform.position, min, size), new Color(1f, 0.82f, 0.2f), 9f, true);
         }
-        foreach (HealthPickup h in FindObjectsByType<HealthPickup>(FindObjectsSortMode.None))
+        var potions = HealthPickup.Active;
+        for (int hi = 0; hi < potions.Count; hi++)
         {
-            if (!h.isActiveAndEnabled) continue;
+            HealthPickup h = potions[hi];
+            if (h == null || !h.isActiveAndEnabled) continue;
             Mark(ref used, ToMap(h.transform.position, min, size), new Color(1f, 0.45f, 0.6f), 6f, false);
         }
         EnemyController firstMid = null; int midCount = 0;
-        foreach (EnemyController e in FindObjectsByType<EnemyController>(FindObjectsSortMode.None))
+        var enemies = EnemySwarmManager.ActiveEnemies;   // danh sách quái đã có sẵn, không cần FindObjectsByType
+        for (int ei = 0; ei < enemies.Count; ei++)
         {
+            EnemyController e = enemies[ei];
             if (e == null || e.IsDead || !e.IsEliteOrBoss) continue;
             if (e.IsMidBoss) { midCount++; if (firstMid == null || e.HpRatio < firstMid.HpRatio) firstMid = e; }
             if (e.IsMidBoss || e.IsBossKind) arrowTargets.Add((e.transform, new Color(1f, 0.25f, 0.3f)));
@@ -375,14 +389,13 @@ public class LoadoutHUD : MonoBehaviour
     private void UpdateMidBossBar()
     {
         if (midBar == null) return;
-        GameObject finalBoss = GameObject.Find("Boss_TopHealthBar_HUD");
-        bool show = trackedMid != null && !trackedMid.IsDead && trackedMid.isActiveAndEnabled &&
-                    (finalBoss == null || !finalBoss.activeInHierarchy);
+        bool finalBossShown = EnemyController.BossBarVisible;
+        bool show = trackedMid != null && !trackedMid.IsDead && trackedMid.isActiveAndEnabled && !finalBossShown;
         if (midBar.gameObject.activeSelf != show)
         {
             midBar.gameObject.SetActive(show);
             // nhạc trùm khi trùm giữa trận xuất hiện, trở lại nhạc trận đấu khi hạ xong (trùm cuối tự lo nhạc riêng)
-            if (finalBoss == null || !finalBoss.activeInHierarchy)
+            if (!finalBossShown)
                 AudioManager.Instance?.SetBossMusicIntensify(show);
         }
         if (!show) return;
@@ -456,7 +469,7 @@ public class LoadoutHUD : MonoBehaviour
     private void UpdateArrows()
     {
         if (arrowLayer == null) return;
-        Camera cam = Camera.main;
+        if (cam == null) cam = Camera.main;
         int used = 0;
         Vector2 size = arrowLayer.rect.size;
         if (cam != null)

@@ -230,7 +230,8 @@ public class StatsHUD : MonoBehaviour
             Transform tFill = topExp.Find("ExpBar_Fill");
             if (tFill != null && tFill.TryGetComponent(out Image tFillImg))
             {
-                tFillImg.sprite = PixelArtUITheme.BarFillSprite;
+                // ảnh trơn: sprite bar_fill có viền tối ở mép, khi kéo dài cả màn hình thành một mảng tối lớn ở đầu thanh
+                tFillImg.sprite = null;
                 tFillImg.color = new Color32(52, 208, 255, 255);
                 tFillImg.type = Image.Type.Filled;
                 tFillImg.fillMethod = Image.FillMethod.Horizontal;
@@ -440,6 +441,11 @@ public class StatsHUD : MonoBehaviour
         return tmp;
     }
 
+    private int lastHpShown = -1, lastMaxHpShown = -1;
+    private int lastGoldShown = int.MinValue;
+    private float lastDmg = float.NaN, lastAspd = float.NaN, lastSpd = float.NaN;
+    private float statTextTimer, sigTimer;
+
     private void Update()
     {
         if (!uiInitialized) InitModularHUD();
@@ -450,19 +456,39 @@ public class StatsHUD : MonoBehaviour
             float cur = Mathf.Max(0f, PlayerHealth.Instance.CurrentHp);
             float max = Mathf.Max(1f, PlayerHealth.Instance.MaxHp);
             hudHpFill.fillAmount = Mathf.Clamp01(cur / max);
-            hudHpText.text = $"HP {Mathf.CeilToInt(cur)}/{Mathf.CeilToInt(max)}";
+            // chỉ dựng lại chuỗi khi số thay đổi (trước đây tạo chuỗi mới + dựng lại chữ mỗi khung hình)
+            int ci = Mathf.CeilToInt(cur), mi = Mathf.CeilToInt(max);
+            if (ci != lastHpShown || mi != lastMaxHpShown)
+            {
+                lastHpShown = ci; lastMaxHpShown = mi;
+                hudHpText.text = $"HP {ci}/{mi}";
+            }
         }
 
-        if (hudGoldText != null)
-            hudGoldText.text = $"GOLD: {PlayerProgressStore.Gold:N0}";
-
-        if (PlayerStats.Instance != null)
+        if (hudGoldText != null && PlayerProgressStore.Gold != lastGoldShown)
         {
-            if (dmgLabel != null) dmgLabel.text = $"DMG:+{PlayerStats.Instance.bonusDamage:F0}";
-            if (aspdLabel != null) aspdLabel.text = $"ASPD:x{PlayerStats.Instance.fireRateMultiplier:F2}";
-            if (spdLabel != null) spdLabel.text = $"SPD:x{PlayerStats.Instance.moveSpeedMultiplier:F2}";
+            lastGoldShown = PlayerProgressStore.Gold;
+            hudGoldText.text = $"GOLD: {lastGoldShown:N0}";
         }
 
+        statTextTimer -= Time.unscaledDeltaTime;
+        if (PlayerStats.Instance != null && statTextTimer <= 0f)
+        {
+            statTextTimer = 0.25f;
+            PlayerStats ps = PlayerStats.Instance;
+            if (ps.bonusDamage != lastDmg || ps.fireRateMultiplier != lastAspd || ps.moveSpeedMultiplier != lastSpd)
+            {
+                lastDmg = ps.bonusDamage; lastAspd = ps.fireRateMultiplier; lastSpd = ps.moveSpeedMultiplier;
+                if (dmgLabel != null) dmgLabel.text = $"DMG:+{lastDmg:F0}";
+                if (aspdLabel != null) aspdLabel.text = $"ASPD:x{lastAspd:F2}";
+                if (spdLabel != null) spdLabel.text = $"SPD:x{lastSpd:F2}";
+            }
+        }
+
+        // so chữ ký túi đồ 4 lần/giây thay vì mỗi khung hình
+        sigTimer -= Time.unscaledDeltaTime;
+        if (sigTimer > 0f) return;
+        sigTimer = 0.25f;
         string sig = BuildInventorySignature();
         if (sig != lastInventorySignature)
         {

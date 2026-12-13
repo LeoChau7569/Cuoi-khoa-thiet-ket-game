@@ -358,10 +358,13 @@ public class AudioManager : MonoBehaviour
 
     // ── D. ENEMIES ──────────────────────────────────────────────
     /// <summary>Âm thanh kỹ năng: slash, whoosh, zap, boom, ice, magic, burn.</summary>
+    private readonly Dictionary<string, string> skKeyCache = new Dictionary<string, string>();
+
     public void PlaySkill(string key, float gain = 0.55f)
     {
         float minGap = key == "boom" || key == "thunder" || key == "rumble" || key == "void" ? 0.12f : 0.07f;
-        PlayGameplaySfx("sk_" + key, null, AudioChannel.Weapons, weaponsGroup, minGap, gain, Random.Range(0.92f, 1.08f));
+        if (!skKeyCache.TryGetValue(key, out string full)) { full = "sk_" + key; skKeyCache[key] = full; }   // không tạo chuỗi mới mỗi lần
+        PlayGameplaySfx(full, null, AudioChannel.Weapons, weaponsGroup, minGap, gain, Random.Range(0.92f, 1.08f));
     }
 
     private AudioClip CreateNoiseSweepClip(string clipName, float duration, float f0, float f1, float amp, float attack)

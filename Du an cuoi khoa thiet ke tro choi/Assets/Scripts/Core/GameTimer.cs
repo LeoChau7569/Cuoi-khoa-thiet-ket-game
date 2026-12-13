@@ -51,10 +51,15 @@ public class GameTimer : MonoBehaviour
         }
     }
 
+    private int lastShownSecond = -1;
+
     private void UpdateTimerDisplay(float timeToDisplay)
     {
         int minutes = Mathf.FloorToInt(timeToDisplay / 60f);
         int seconds = Mathf.FloorToInt(timeToDisplay % 60f);
+        int whole = minutes * 60 + seconds;
+        if (whole == lastShownSecond) return;   // đổi chữ 1 lần/giây thay vì mỗi khung hình
+        lastShownSecond = whole;
         if (timerText != null)
         {
             timerText.text = string.Format("{0:00}:{1:00}", minutes, seconds);

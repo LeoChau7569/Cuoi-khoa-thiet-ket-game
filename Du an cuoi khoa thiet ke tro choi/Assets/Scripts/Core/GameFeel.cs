@@ -57,7 +57,7 @@ public class GameFeel : MonoBehaviour
     public static void Shake(float strength, float duration)
     {
         GameFeel g = Instance;
-        if (g == null) return;
+        if (g == null || !PlayerProgressStore.EnableScreenShake) return;   // tôn trọng tùy chọn "Screen Shake"
         float current = g.shakeTime > 0f ? g.shakeStrength * (g.shakeTime / Mathf.Max(0.01f, g.shakeDuration)) : 0f;
         if (strength < current) return;   // đang rung mạnh hơn thì giữ nguyên
         g.shakeStrength = strength;

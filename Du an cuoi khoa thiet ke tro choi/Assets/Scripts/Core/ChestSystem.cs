@@ -246,8 +246,12 @@ public class ChestSystem : MonoBehaviour
             resultSummaryText.gameObject.SetActive(false);
     }
 
+    private int queuedChests;
+
     public void OpenChest()
     {
+        // Nhặt 2 rương cùng lúc (hoặc đang mở dở rương khác): xếp hàng, mở lần lượt — trước đây 2 bảng chồng lên nhau
+        if (isChestInProgress) { queuedChests++; return; }
         PlayerProgressStore.RecordChestOpened();
 
         if (GamePauseManager.Instance != null)
@@ -932,5 +936,17 @@ public class ChestSystem : MonoBehaviour
 
         if (StatsHUD.Instance != null)
             StatsHUD.Instance.CommitChestSnapshot();
+
+        if (queuedChests > 0)
+        {
+            queuedChests--;
+            StartCoroutine(OpenQueuedChest());
+        }
+    }
+
+    private System.Collections.IEnumerator OpenQueuedChest()
+    {
+        yield return new WaitForSecondsRealtime(0.35f);
+        OpenChest();
     }
 }
