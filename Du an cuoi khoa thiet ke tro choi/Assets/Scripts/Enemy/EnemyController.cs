@@ -1931,6 +1931,7 @@ public partial class EnemyController : MonoBehaviour
         if (isBossEnemy && ActiveEliteCount > 0)
             amount *= 0.65f;
 
+        RunStats.Damage += Mathf.Max(0f, Mathf.Min(amount, currentHp));
         currentHp -= amount;
         bool isKillingBlow = currentHp <= 0f;
         UpdateHealthBarVisuals();
@@ -1989,6 +1990,9 @@ public partial class EnemyController : MonoBehaviour
     private void Die()
     {
         GameLibrary.RecordEnemyKill(KindId);
+        RunStats.Kills++;
+        if (IsMidBoss) RunStats.MidBossKills++;
+        else if (isEliteEnemy) RunStats.EliteKills++;
         SignatureUpgrades.OnEnemyKilled(this, transform.position, IsBurning, IsPoisoned, IsBleeding);
         StopAllCoroutines();
         HideHealthBars();

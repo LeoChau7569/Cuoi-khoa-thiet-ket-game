@@ -28,7 +28,20 @@ public abstract class SpecialBehavior
     public abstract void Tick(float dt);
     public virtual void Dispose() { }
 
-    protected float Cooldown => data.CooldownAtLevel(level) / mgr.CooldownScale;
+    protected float Cooldown => data.CooldownAtLevel(level) / (mgr.CooldownScale * (mgr.IsEvolved(data) ? 1.25f : 1f));
+
+    /// <summary>Phát tiếng riêng của vũ khí này khi ra đòn (mỗi loại một tiếng, xem SkillSfx).</summary>
+    protected void Sfx(float gain = 0.42f) => AudioManager.Instance?.PlaySkill(SkillSfx.KeyFor(data.kind), gain * (mgr.IsEvolved(data) ? 1.2f : 1f));
+
+    private float ambientT;
+    /// <summary>Tiếng nền định kỳ cho vũ khí chạy liên tục (khiên, hào quang, vệt lửa, tia quay).</summary>
+    protected void Ambient(float dt, float every, float gain)
+    {
+        ambientT -= dt;
+        if (ambientT > 0f) return;
+        ambientT = every;
+        Sfx(gain);
+    }
 
     /// <summary>Nguyên tố hiện tại của vũ khí này (gốc hoặc do Cộng Hưởng).</summary>
     protected SpecialElement Element => mgr.ElementFor(data.kind);
@@ -64,6 +77,7 @@ public class OrbitShieldBehavior : SpecialBehavior
 
     public override void Tick(float dt)
     {
+        Ambient(dt, 1.6f, 0.16f);
         Vector2 center = mgr.PlayerPos;
         float radius = mgr.ScaledRadius(data, level);
         Rebuild(); // số khiên có thể tăng do thẻ chỉ số (+Đạn)
@@ -131,7 +145,7 @@ public class BoomerangBehavior : SpecialBehavior
         timer -= dt;
         if (timer <= 0f)
         {
-            if (TryLaunch()) timer = Cooldown;
+            if (TryLaunch()) { timer = Cooldown; Sfx(); }
             else timer = 0.2f;
         }
 
@@ -253,7 +267,7 @@ public class ChainLightningBehavior : SpecialBehavior
         timer -= dt;
         if (timer > 0f) return;
 
-        if (Cast()) timer = Cooldown;
+        if (Cast()) { timer = Cooldown; Sfx(); }
         else timer = 0.2f;
     }
 
@@ -330,6 +344,7 @@ public class DamageAuraBehavior : SpecialBehavior
 
     public override void Tick(float dt)
     {
+        Ambient(dt, 1.6f, 0.16f);
         Vector2 center = mgr.PlayerPos;
         float radius = mgr.ScaledRadius(data, level);
 
@@ -405,7 +420,7 @@ public class MeteorBehavior : SpecialBehavior
         timer -= dt;
         if (timer <= 0f)
         {
-            if (Launch()) timer = Cooldown;
+            if (Launch()) { timer = Cooldown; Sfx(); }
             else timer = 0.25f;
         }
 
@@ -530,7 +545,7 @@ public class FrostNovaBehavior : SpecialBehavior
         for (int i = 0; i < n; i++)
             mgr.Hit(buf[i], dmg, SpecialElement.Frost);
 
-        timer = Cooldown;
+        timer = Cooldown; Sfx();
     }
 }
 
@@ -558,7 +573,7 @@ public class ShurikenBehavior : SpecialBehavior
         timer -= dt;
         if (timer <= 0f)
         {
-            if (Throw()) timer = Cooldown;
+            if (Throw()) { timer = Cooldown; Sfx(); }
             else timer = 0.2f;
         }
 
@@ -675,7 +690,7 @@ public class MineBehavior : SpecialBehavior
             {
                 Drop(p);
                 lastDrop = p;
-                dropTimer = Cooldown;
+                dropTimer = Cooldown; Sfx(0.3f);
             }
             else dropTimer = 0.25f;
         }
@@ -750,7 +765,7 @@ public class LanceBehavior : SpecialBehavior
         timer -= dt;
         if (timer > 0f) return;
 
-        if (Fire()) timer = Cooldown;
+        if (Fire()) { timer = Cooldown; Sfx(); }
         else timer = 0.2f;
     }
 
@@ -817,6 +832,7 @@ public class FireTrailBehavior : SpecialBehavior
 
     public override void Tick(float dt)
     {
+        Ambient(dt, 1.6f, 0.16f);
         Vector2 p = mgr.PlayerPos;
         float radius = mgr.ScaledRadius(data, level);
         float lifeTime = 2.5f + 0.4f * level;
@@ -930,6 +946,37 @@ public class SlashBehavior : SpecialBehavior
             WeaponFx.Slash(origin, dir, reach, tint);
         }
 
-        timer = Cooldown;
+        timer = Cooldown; Sfx();
+    }
+}
+
+/// <summary>Mỗi loại vũ khí đặc biệt một tiếng riêng (tổng hợp trong AudioManager, khoá "sk_...").</summary>
+public static class SkillSfx
+{
+    public static string KeyFor(SpecialWeaponKind k)
+    {
+        switch (k)
+        {
+            case SpecialWeaponKind.OrbitShield: return "shield";
+            case SpecialWeaponKind.Boomerang: return "whoosh";
+            case SpecialWeaponKind.ChainLightning: return "zap";
+            case SpecialWeaponKind.DamageAura: return "pulse";
+            case SpecialWeaponKind.Meteor: return "whistle";
+            case SpecialWeaponKind.FrostNova: return "ice";
+            case SpecialWeaponKind.Shuriken: return "ting";
+            case SpecialWeaponKind.Mine: return "click";
+            case SpecialWeaponKind.Lance: return "pierce";
+            case SpecialWeaponKind.FireTrail: return "burn";
+            case SpecialWeaponKind.Slash: return "slash";
+            case SpecialWeaponKind.ChestChronoField: return "bell";
+            case SpecialWeaponKind.ChestBloodBats: return "squeak";
+            case SpecialWeaponKind.ChestDragonBreath: return "roar";
+            case SpecialWeaponKind.ChestStormCaller: return "thunder";
+            case SpecialWeaponKind.ChestQuakeSlam: return "rumble";
+            case SpecialWeaponKind.ChestBlackHole: return "void";
+            case SpecialWeaponKind.ChestReaper: return "dark";
+            case SpecialWeaponKind.ChestRotaryBeam: return "laser";
+        }
+        return "magic";
     }
 }

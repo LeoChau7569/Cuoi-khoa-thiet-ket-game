@@ -187,8 +187,92 @@ public class SpecialWeaponManager : MonoBehaviour
     public int GetLevel(SpecialWeaponData data)
     {
         for (int i = 0; i < equipped.Count; i++)
-            if (equipped[i].data == data) return equipped[i].level;
+            if (Same(equipped[i].data, data)) return equipped[i].level;
         return 0;
+    }
+
+    // ───────────── TIẾN HÓA (kiểu Vampire Survivors) ─────────────
+    // Vũ khí đặc biệt CẤP TỐI ĐA + đã có thẻ chỉ số tương ứng => mở rương sẽ tiến hóa thành bản "Tối Thượng":
+    // sát thương x1.7, +1 số lượng, +25% vùng, hồi chiêu nhanh hơn 25%, màu vàng ánh kim, tiếng to hơn.
+    private static readonly (SpecialWeaponKind kind, string cardId, string cardName, string evoName)[] Evolutions =
+    {
+        (SpecialWeaponKind.OrbitShield, "armor", "Giáp Sắt", "Pháo Đài Xoay"),
+        (SpecialWeaponKind.Boomerang, "wind", "Gió Cuốn", "Lốc Xoáy Hồi Lưu"),
+        (SpecialWeaponKind.ChainLightning, "static", "Tĩnh Điện", "Lôi Thần"),
+        (SpecialWeaponKind.DamageAura, "regen", "Hồi Phục", "Thánh Địa"),
+        (SpecialWeaponKind.Meteor, "reach", "Lan Tỏa", "Tận Thế"),
+        (SpecialWeaponKind.FrostNova, "deepfreeze", "Băng Giá Sâu", "Bão Tuyết Vĩnh Cửu"),
+        (SpecialWeaponKind.Shuriken, "lucky", "May Mắn", "Ngàn Phi Tiêu"),
+        (SpecialWeaponKind.Mine, "heavy", "Đạn Nặng", "Bãi Mìn Hủy Diệt"),
+        (SpecialWeaponKind.Lance, "pierce", "Đạn Xuyên", "Thương Thần"),
+        (SpecialWeaponKind.FireTrail, "pyro", "Hỏa Thuật", "Hỏa Ngục"),
+        (SpecialWeaponKind.Slash, "deadly", "Đòn Hiểm", "Kiếm Thánh"),
+        (SpecialWeaponKind.ChestChronoField, "magnet", "Nam Châm", "Thời Không Ngưng Đọng"),
+        (SpecialWeaponKind.ChestBloodBats, "vitality", "Sinh Lực", "Chúa Tể Huyết Dơi"),
+        (SpecialWeaponKind.ChestDragonBreath, "pyro", "Hỏa Thuật", "Long Hỏa"),
+        (SpecialWeaponKind.ChestStormCaller, "static", "Tĩnh Điện", "Thiên Lôi"),
+        (SpecialWeaponKind.ChestQuakeSlam, "armor", "Giáp Sắt", "Đại Địa Chấn"),
+        (SpecialWeaponKind.ChestBlackHole, "reach", "Lan Tỏa", "Hố Đen Vũ Trụ"),
+        (SpecialWeaponKind.ChestReaper, "deadly", "Đòn Hiểm", "Thần Chết"),
+        (SpecialWeaponKind.ChestRotaryBeam, "overclock", "Siêu Xung", "Tia Diệt Thế"),
+    };
+
+    private readonly Dictionary<SpecialWeaponData, SpecialWeaponData> evolvedFrom = new Dictionary<SpecialWeaponData, SpecialWeaponData>();
+
+    public bool IsEvolved(SpecialWeaponData d) => d != null && evolvedFrom.ContainsKey(d);
+    public int EvolvedCount => evolvedFrom.Count;
+
+    /// <summary>a và b là cùng một vũ khí (kể cả khi a là bản tiến hóa của b).</summary>
+    private bool Same(SpecialWeaponData a, SpecialWeaponData b)
+    {
+        if (a == b) return true;
+        return a != null && evolvedFrom.TryGetValue(a, out SpecialWeaponData o) && o == b;
+    }
+
+    public static bool TryGetRecipe(SpecialWeaponKind kind, out string cardId, out string cardName, out string evoName)
+    {
+        for (int i = 0; i < Evolutions.Length; i++)
+            if (Evolutions[i].kind == kind)
+            { cardId = Evolutions[i].cardId; cardName = Evolutions[i].cardName; evoName = Evolutions[i].evoName; return true; }
+        cardId = cardName = evoName = null;
+        return false;
+    }
+
+    public bool CanEvolve(ActiveSpecial a)
+    {
+        if (a == null || a.data == null || IsEvolved(a.data) || a.level < a.data.maxLevel) return false;
+        if (!TryGetRecipe(a.data.kind, out string card, out _, out _)) return false;
+        return PlayerStats.Instance != null && PlayerStats.Instance.GetCardStacks(card) > 0;
+    }
+
+    /// <summary>Tiến hóa một vũ khí đủ điều kiện (gọi khi mở rương). Trả về bản đã tiến hóa, hoặc null.</summary>
+    public ActiveSpecial EvolveOne()
+    {
+        for (int i = 0; i < equipped.Count; i++)
+        {
+            ActiveSpecial a = equipped[i];
+            if (!CanEvolve(a)) continue;
+            TryGetRecipe(a.data.kind, out _, out _, out string evoName);
+            SpecialWeaponData clone = Instantiate(a.data);
+            clone.name = a.data.name + "_Evo";
+            clone.weaponName = evoName;
+            clone.color = Color.Lerp(a.data.color, new Color(1f, 0.84f, 0.3f), 0.45f);
+            evolvedFrom[clone] = a.data;
+
+            a.behavior?.Dispose();
+            a.data = clone;
+            a.behavior = CreateBehavior(clone.kind);
+            a.behavior.Init(this, clone, a.level);
+            RefreshSynergies();
+
+            CombatVFX.Instance?.Ring(PlayerPos, clone.color, 5f, 0.8f);
+            CombatVFX.Instance?.SpawnPuff(PlayerPos, clone.color);
+            AudioManager.Instance?.PlaySkill("evolve", 0.8f);
+            GameFeel.Banner(">> TIẾN HÓA: " + evoName.ToUpper() + " <<", new Color(1f, 0.84f, 0.3f));
+            RunStats.Evolutions++;
+            return a;
+        }
+        return null;
     }
 
     public bool Owns(SpecialWeaponKind kind)
@@ -279,11 +363,18 @@ public class SpecialWeaponManager : MonoBehaviour
 
         for (int i = 0; i < equipped.Count; i++)
         {
-            if (equipped[i].data != data) continue;
+            if (!Same(equipped[i].data, data)) continue;
             if (equipped[i].level < data.maxLevel)
             {
                 equipped[i].level++;
                 equipped[i].behavior.SetLevel(equipped[i].level);
+                if (equipped[i].level >= data.maxLevel && TryGetRecipe(data.kind, out _, out string cardName, out _))
+                {
+                    bool hasCard = CanEvolve(equipped[i]);
+                    GameFeel.MinorBanner(hasCard
+                        ? equipped[i].data.weaponName + " MAX! Mở rương để TIẾN HÓA"
+                        : equipped[i].data.weaponName + " MAX! Lấy thẻ " + cardName + " để tiến hóa", new Color(1f, 0.84f, 0.3f));
+                }
             }
             return;
         }
@@ -387,6 +478,7 @@ public class SpecialWeaponManager : MonoBehaviour
         float bonus = s != null ? s.bonusDamage * bonusDamageShare : 0f;
         float mult = s != null ? s.damageMultiplier : 1f;
         float maxBonus = lv >= d.maxLevel ? 1.3f : 1f;   // đạt cấp tối đa: mạnh vượt trội (+30%)
+        if (IsEvolved(d)) maxBonus *= 1.7f;               // bản tiến hóa
         return (d.DamageAtLevel(lv) + bonus) * mult * maxBonus;
     }
 
@@ -394,7 +486,7 @@ public class SpecialWeaponManager : MonoBehaviour
     public float ScaledRadius(SpecialWeaponData d, int lv)
     {
         float area = PlayerStats.Instance != null ? PlayerStats.Instance.areaMultiplier : 1f;
-        return d.RadiusAtLevel(lv) * area;
+        return d.RadiusAtLevel(lv) * area * (IsEvolved(d) ? 1.25f : 1f);
     }
 
     /// <summary>
@@ -403,7 +495,7 @@ public class SpecialWeaponManager : MonoBehaviour
     /// </summary>
     public int ScaledCount(SpecialWeaponData d, int lv)
     {
-        int count = d.CountAtLevel(lv);
+        int count = d.CountAtLevel(lv) + (IsEvolved(d) ? 1 : 0);
         PlayerStats s = PlayerStats.Instance;
         if (s == null) return count;
 

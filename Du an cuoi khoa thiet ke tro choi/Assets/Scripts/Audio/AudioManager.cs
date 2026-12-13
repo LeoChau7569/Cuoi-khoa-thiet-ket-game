@@ -135,6 +135,10 @@ public class AudioManager : MonoBehaviour
         }
 
         BuildProceduralSynthClips();
+        // Nhạc nền chiptune tự soạn (Resources/Audio/Music): menu / trận đấu / trùm
+        if (menuMusicClip == null) menuMusicClip = Resources.Load<AudioClip>("Audio/Music/menu");
+        if (bgmClip == null) bgmClip = Resources.Load<AudioClip>("Audio/Music/battle");
+        if (bossMusicClip == null) bossMusicClip = Resources.Load<AudioClip>("Audio/Music/boss");
         ApplyAllMixerVolumes();
     }
 
@@ -356,7 +360,8 @@ public class AudioManager : MonoBehaviour
     /// <summary>Âm thanh kỹ năng: slash, whoosh, zap, boom, ice, magic, burn.</summary>
     public void PlaySkill(string key, float gain = 0.55f)
     {
-        PlayGameplaySfx("sk_" + key, null, AudioChannel.Weapons, weaponsGroup, key == "boom" ? 0.09f : 0.06f, gain, Random.Range(0.92f, 1.08f));
+        float minGap = key == "boom" || key == "thunder" || key == "rumble" || key == "void" ? 0.12f : 0.07f;
+        PlayGameplaySfx("sk_" + key, null, AudioChannel.Weapons, weaponsGroup, minGap, gain, Random.Range(0.92f, 1.08f));
     }
 
     private AudioClip CreateNoiseSweepClip(string clipName, float duration, float f0, float f1, float amp, float attack)
@@ -644,6 +649,53 @@ public class AudioManager : MonoBehaviour
         synthClips["sk_ice"] = CreateArpeggioClip("sk_ice", new[] { 1567.98f, 2093f, 2637f }, 0.045f, 0.3f);
         synthClips["sk_magic"] = CreateArpeggioClip("sk_magic", new[] { 659.25f, 987.77f, 1318.5f }, 0.05f, 0.26f);
         synthClips["sk_burn"] = CreateNoiseSweepClip("sk_burn", 0.3f, 700f, 1800f, 0.3f, 0.3f);
+        // mỗi vũ khí đặc biệt một tiếng riêng
+        synthClips["sk_shield"] = CreateFxClip("sk_shield", 0.25f, 880f, 1320f, 0.22f, 0, 0f, 0.02f, 2f, 18f);
+        synthClips["sk_pulse"] = CreateFxClip("sk_pulse", 0.4f, 120f, 90f, 0.4f, 3, 0.1f, 0.05f, 1.5f, 8f);
+        synthClips["sk_whistle"] = CreateFxClip("sk_whistle", 0.5f, 2200f, 500f, 0.22f, 0, 0.05f, 0.05f, 1f, 0f);
+        synthClips["sk_ting"] = CreateFxClip("sk_ting", 0.18f, 2600f, 2450f, 0.2f, 1, 0f, 0.002f, 3f, 0f);
+        synthClips["sk_click"] = CreateFxClip("sk_click", 0.07f, 1500f, 800f, 0.28f, 1, 0.3f, 0.001f, 2f, 0f);
+        synthClips["sk_pierce"] = CreateNoiseSweepClip("sk_pierce", 0.22f, 3000f, 6500f, 0.3f, 0.05f);
+        synthClips["sk_bell"] = CreateArpeggioClip("sk_bell", new[] { 1046.5f, 1567.98f }, 0.12f, 0.3f);
+        synthClips["sk_squeak"] = CreateFxClip("sk_squeak", 0.1f, 2400f, 3400f, 0.16f, 1, 0f, 0.005f, 2f, 40f);
+        synthClips["sk_roar"] = CreateNoiseSweepClip("sk_roar", 0.6f, 400f, 1600f, 0.45f, 0.15f);
+        synthClips["sk_thunder"] = CreateNoiseSweepClip("sk_thunder", 0.7f, 2500f, 80f, 0.6f, 0.01f);
+        synthClips["sk_rumble"] = CreateFxClip("sk_rumble", 0.6f, 70f, 40f, 0.6f, 0, 0.5f, 0.01f, 1.2f, 0f);
+        synthClips["sk_void"] = CreateFxClip("sk_void", 0.8f, 300f, 40f, 0.42f, 2, 0.15f, 0.2f, 1f, 0f);
+        synthClips["sk_dark"] = CreateFxClip("sk_dark", 0.5f, 220f, 110f, 0.32f, 2, 0.2f, 0.05f, 1.5f, 6f);
+        synthClips["sk_laser"] = CreateFxClip("sk_laser", 0.35f, 600f, 900f, 0.16f, 2, 0f, 0.05f, 1f, 30f);
+        synthClips["sk_warn"] = CreateFxClip("sk_warn", 0.16f, 900f, 900f, 0.2f, 1, 0f, 0.005f, 1f, 22f);
+        synthClips["sk_evolve"] = CreateArpeggioClip("sk_evolve", new[] { 392f, 523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f, 1567.98f }, 0.07f, 0.6f);
+    }
+
+    /// <summary>Âm thanh tổng hợp chung: wave 0 sin, 1 vuông, 2 răng cưa, 3 tam giác; trộn nhiễu; rung (tremolo).</summary>
+    private AudioClip CreateFxClip(string clipName, float duration, float f0, float f1, float amp, int wave, float noiseMix, float attack, float decayPow, float tremHz)
+    {
+        int sr = 22050, n = Mathf.Max(64, Mathf.CeilToInt(sr * duration));
+        float[] d = new float[n];
+        System.Random rng = new System.Random(clipName.GetHashCode());
+        float ph = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float f = f0 * Mathf.Pow(f1 / f0, t);
+            ph += f / sr; ph -= Mathf.Floor(ph);
+            float w;
+            switch (wave)
+            {
+                case 1: w = ph < 0.5f ? 1f : -1f; break;
+                case 2: w = ph * 2f - 1f; break;
+                case 3: w = 4f * Mathf.Abs(ph - 0.5f) - 1f; break;
+                default: w = Mathf.Sin(ph * 2f * Mathf.PI); break;
+            }
+            if (noiseMix > 0f) w = Mathf.Lerp(w, (float)(rng.NextDouble() * 2.0 - 1.0), noiseMix);
+            float env = t < attack ? t / Mathf.Max(0.0005f, attack) : Mathf.Pow(1f - (t - attack) / (1f - attack), decayPow);
+            if (tremHz > 0f) env *= 0.65f + 0.35f * Mathf.Sin(2f * Mathf.PI * tremHz * t * duration);
+            d[i] = w * env * amp;
+        }
+        AudioClip c = AudioClip.Create(clipName, n, 1, sr, false);
+        c.SetData(d, 0);
+        return c;
     }
 
     private AudioClip CreateSweepClip(string clipName, float duration, float startFreq, float endFreq, float amp, bool addNoise)

@@ -453,7 +453,23 @@ public class ChestSystem : MonoBehaviour
     private int UpgradeOwnedItems(int count, List<ChestReward> outRewards)
     {
         int done = 0;
-        for (int n = 0; n < count; n++)
+        // Ưu tiên TIẾN HÓA: vũ khí đặc biệt đã max cấp + có thẻ tương ứng
+        SpecialWeaponManager evoMgr = SpecialWeaponManager.Instance;
+        if (evoMgr != null && count > 0)
+        {
+            SpecialWeaponManager.ActiveSpecial evo = evoMgr.EvolveOne();
+            if (evo != null)
+            {
+                outRewards.Add(new ChestReward
+                {
+                    itemName = "TIẾN HÓA!\n" + evo.data.weaponName,
+                    itemIcon = evo.data.icon != null ? evo.data.icon : ArtLookup.Try("SpecialWeapons", evo.data.kind.ToString()),
+                    rarity = ItemRarity.Legendary
+                });
+                done++;
+            }
+        }
+        for (int n = done; n < count; n++)
         {
             List<System.Action> acts = new List<System.Action>();
             List<string> names = new List<string>();

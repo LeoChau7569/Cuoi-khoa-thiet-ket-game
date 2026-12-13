@@ -34,7 +34,7 @@ public class LoadoutHUD : MonoBehaviour
         public Image badge;
     }
 
-    private struct Entry { public Sprite icon; public int lv, max; public Color col; }
+    private struct Entry { public Sprite icon; public int lv, max; public Color col; public bool evo, ready; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Boot()
@@ -63,8 +63,11 @@ public class LoadoutHUD : MonoBehaviour
 
         weaponRow = Row("Weapons", new Vector2(16f, -98f));
         statRow = Row("Stats", new Vector2(16f, -98f - Slot - 8f));
+        RunStats.Reset();
+        if (GetComponent<HazardDirector>() == null) gameObject.AddComponent<HazardDirector>();
         BuildMap();
         BuildMidBossBar();
+        BuildArrows();
         HideOldPanels();
     }
 
@@ -87,18 +90,10 @@ public class LoadoutHUD : MonoBehaviour
 
     private void Update()
     {
-#if UNITY_EDITOR
-        // Phím thử trong Editor: F9 = mở rương ngay để kiểm tra phần quay
-        var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (kb != null && kb.f9Key.wasPressedThisFrame && ChestSystem.Instance != null && Time.timeScale > 0f)
-            ChestSystem.Instance.OpenChest();
-        if (kb != null && kb.f10Key.wasPressedThisFrame && WaveDirector.Instance != null)
-            WaveDirector.Instance.DebugSpawnMidBoss();   // F10 = gọi trùm giữa trận để thử
-#endif
         refreshTimer -= Time.unscaledDeltaTime;
         if (refreshTimer <= 0f)
         {
-            refreshTimer = 0.3f;
+            refreshTimer = 0.15f;
             RefreshSlots();
             if (Time.frameCount % 20 == 0) HideOldPanels();
         }
@@ -106,6 +101,7 @@ public class LoadoutHUD : MonoBehaviour
         if (mapTimer <= 0f) { mapTimer = 0.25f; RefreshMarkers(); }
         UpdatePlayerDot();
         UpdateMidBossBar();
+        UpdateArrows();
     }
 
     // ───────────── Ô vũ khí / chỉ số ─────────────
@@ -132,7 +128,7 @@ public class LoadoutHUD : MonoBehaviour
                 var a = sm.equipped[i];
                 if (a == null || a.data == null) continue;
                 Sprite ic = a.data.icon != null ? a.data.icon : ArtLookup.Try("SpecialWeapons", a.data.kind.ToString());
-                w.Add(new Entry { icon = ic, lv = a.level, max = a.data.maxLevel, col = a.data.color });
+                w.Add(new Entry { icon = ic, lv = a.level, max = a.data.maxLevel, col = a.data.color, evo = sm.IsEvolved(a.data), ready = sm.CanEvolve(a) });
             }
             wCap += sm.MaxSlots;
         }
@@ -179,6 +175,16 @@ public class LoadoutHUD : MonoBehaviour
                 v.frame.color = max ? new Color(1f, 0.8f, 0.2f, 1f) : new Color(0.55f, 0.5f, 0.75f, 1f);
                 v.lv.text = max ? "MAX" : e.lv.ToString();
                 v.lv.color = max ? new Color(1f, 0.9f, 0.4f) : Color.white;
+                if (e.evo)
+                {   // bản tiến hóa: viền cầu vồng ánh vàng
+                    v.frame.color = Color.HSVToRGB(Mathf.Repeat(Time.unscaledTime * 0.35f + i * 0.13f, 1f), 0.55f, 1f);
+                    v.lv.text = "EVO"; v.lv.color = new Color(1f, 0.95f, 0.6f);
+                }
+                else if (e.ready)
+                {   // sẵn sàng tiến hóa: nhấp nháy trắng - vàng, mở rương là tiến hóa
+                    v.frame.color = Color.Lerp(new Color(1f, 0.8f, 0.2f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f));
+                    v.lv.text = "EVO?"; v.lv.color = Color.white;
+                }
                 v.badge.enabled = true;
             }
             else
@@ -293,11 +299,13 @@ public class LoadoutHUD : MonoBehaviour
     {
         if (!MapBounds(out Vector2 min, out Vector2 size)) return;
         int used = 0;
+        arrowTargets.Clear();
         foreach (TreasureChest c in FindObjectsByType<TreasureChest>(FindObjectsSortMode.None))
         {
             if (!c.isActiveAndEnabled) continue;
             SpriteRenderer sr = c.GetComponent<SpriteRenderer>();
             if (sr != null && !sr.enabled) continue;
+            arrowTargets.Add((c.transform, new Color(1f, 0.82f, 0.2f)));
             Mark(ref used, ToMap(c.transform.position, min, size), new Color(1f, 0.82f, 0.2f), 9f, true);
         }
         foreach (HealthPickup h in FindObjectsByType<HealthPickup>(FindObjectsSortMode.None))
@@ -310,6 +318,7 @@ public class LoadoutHUD : MonoBehaviour
         {
             if (e == null || e.IsDead || !e.IsEliteOrBoss) continue;
             if (e.IsMidBoss) { midCount++; if (firstMid == null || e.HpRatio < firstMid.HpRatio) firstMid = e; }
+            if (e.IsMidBoss || e.IsBossKind) arrowTargets.Add((e.transform, new Color(1f, 0.25f, 0.3f)));
             Mark(ref used, ToMap(e.transform.position, min, size), new Color(1f, 0.2f, 0.25f), e.IsMidBoss ? 11f : 8f, true);
         }
         for (int i = used; i < markers.Count; i++) markers[i].enabled = false;
@@ -369,7 +378,13 @@ public class LoadoutHUD : MonoBehaviour
         GameObject finalBoss = GameObject.Find("Boss_TopHealthBar_HUD");
         bool show = trackedMid != null && !trackedMid.IsDead && trackedMid.isActiveAndEnabled &&
                     (finalBoss == null || !finalBoss.activeInHierarchy);
-        if (midBar.gameObject.activeSelf != show) midBar.gameObject.SetActive(show);
+        if (midBar.gameObject.activeSelf != show)
+        {
+            midBar.gameObject.SetActive(show);
+            // nhạc trùm khi trùm giữa trận xuất hiện, trở lại nhạc trận đấu khi hạ xong (trùm cuối tự lo nhạc riêng)
+            if (finalBoss == null || !finalBoss.activeInHierarchy)
+                AudioManager.Instance?.SetBossMusicIntensify(show);
+        }
         if (!show) return;
         midTitle.text = trackedMid.MidBossName + (trackedMidCount > 1 ? $"  <size=12>(+{trackedMidCount - 1} trùm)</size>" : "");
         float r = trackedMid.HpRatio;
@@ -406,4 +421,81 @@ public class LoadoutHUD : MonoBehaviour
         go.transform.SetParent(parent, false);
         return go.GetComponent<RectTransform>();
     }
+
+    // ───────────── Mũi tên ở mép màn hình chỉ tới rương / trùm ngoài tầm nhìn ─────────────
+    private readonly List<(Transform t, Color c)> arrowTargets = new List<(Transform, Color)>();
+    private readonly List<Image> arrows = new List<Image>();
+    private RectTransform arrowLayer;
+    private static Sprite arrowSprite;
+
+    private void BuildArrows()
+    {
+        arrowLayer = NewRect("EdgeArrows", transform);
+        arrowLayer.anchorMin = Vector2.zero; arrowLayer.anchorMax = Vector2.one;
+        arrowLayer.offsetMin = arrowLayer.offsetMax = Vector2.zero;
+        arrowLayer.SetAsFirstSibling();
+        if (arrowSprite == null)
+        {
+            const int N = 32;
+            Texture2D tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            Color32[] px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    // tam giác chĩa sang phải, viền đen
+                    float fx = x / (float)(N - 1), fy = Mathf.Abs(y / (float)(N - 1) - 0.5f) * 2f;
+                    bool inside = fy <= 1f - fx;
+                    bool core = fy <= 1f - fx - 0.18f && fx > 0.08f;
+                    px[y * N + x] = !inside ? new Color32(0, 0, 0, 0) : (core ? new Color32(255, 255, 255, 255) : new Color32(20, 12, 24, 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            arrowSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+    }
+
+    private void UpdateArrows()
+    {
+        if (arrowLayer == null) return;
+        Camera cam = Camera.main;
+        int used = 0;
+        Vector2 size = arrowLayer.rect.size;
+        if (cam != null)
+            for (int k = 0; k < arrowTargets.Count && used < 10; k++)
+            {
+                Transform t = arrowTargets[k].t;
+                if (t == null || !t.gameObject.activeInHierarchy) continue;
+                Vector3 vp = cam.WorldToViewportPoint(t.position);
+                if (vp.x > 0.02f && vp.x < 0.98f && vp.y > 0.02f && vp.y < 0.98f) continue;   // đang thấy rồi
+                Vector2 d = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
+                if (d.sqrMagnitude < 0.0001f) continue;
+                float m = 1f / Mathf.Max(Mathf.Abs(d.x) / 0.46f, Mathf.Abs(d.y) / 0.40f);   // kéo ra sát mép khung
+                Vector2 p = new Vector2(Mathf.Clamp(0.5f + d.x * m, 0.04f, 0.96f), Mathf.Clamp(0.5f + d.y * m, 0.08f, 0.88f));
+                Image a;
+                if (used < arrows.Count) a = arrows[used];
+                else
+                {
+                    RectTransform rt = NewRect("Arrow", arrowLayer);
+                    rt.anchorMin = rt.anchorMax = Vector2.zero;
+                    rt.sizeDelta = new Vector2(26f, 26f);
+                    a = rt.gameObject.AddComponent<Image>();
+                    a.sprite = arrowSprite; a.raycastTarget = false;
+                    arrows.Add(a);
+                }
+                used++;
+                a.enabled = true;
+                a.color = arrowTargets[k].c;
+                a.rectTransform.anchoredPosition = new Vector2(p.x * size.x, p.y * size.y);
+                a.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                a.rectTransform.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.unscaledTime * 7f + k));
+            }
+        for (int i = used; i < arrows.Count; i++) arrows[i].enabled = false;
+    }
+}
+
+/// <summary>Thống kê của một trận (hiện ở bảng tổng kết cuối trận).</summary>
+public static class RunStats
+{
+    public static int Kills, EliteKills, MidBossKills, Evolutions;
+    public static float Damage;
+    public static void Reset() { Kills = EliteKills = MidBossKills = Evolutions = 0; Damage = 0f; }
 }

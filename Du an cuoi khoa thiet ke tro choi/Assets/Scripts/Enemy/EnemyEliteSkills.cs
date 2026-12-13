@@ -34,6 +34,7 @@ public partial class EnemyController
     };
 
     public static int MidBossRosterCount => MidBossRoster.Length;
+    public bool IsBossKind => isBossEnemy;
 
     private EliteSkill[] eliteSkills;
     private int eliteSkillIdx;
@@ -79,6 +80,7 @@ public partial class EnemyController
         skillColor = d.color;
         skillCooldownTimer = 2.2f;
         CombatVFX.Instance?.SpawnPuff(transform.position, d.color);
+        AudioManager.Instance?.PlaySkill("roar", 0.8f);
         CombatVFX.Instance?.Ring(transform.position, d.color, 3f, 0.6f);
         return d.name;
     }
@@ -110,6 +112,7 @@ public partial class EnemyController
         SetMovingAnimation(false);
         TriggerSkillAnimation();
         Telegraph.Mark(transform, IsMidBoss ? 2.4f : 1.6f, markTime, new Color(1f, 0.85f, 0.2f));
+        AudioManager.Instance?.PlaySkill("warn", IsMidBoss ? 0.4f : 0.25f);
         return true;
     }
 

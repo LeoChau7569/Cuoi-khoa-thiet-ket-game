@@ -210,18 +210,18 @@ public class PlayerHealth : MonoBehaviour
         GameObject card = new GameObject("EndRun_Window", typeof(RectTransform));
         card.transform.SetParent(endOverlay.transform, false);
         card.transform.localScale = Vector3.one;
-        card.GetComponent<RectTransform>().sizeDelta = new Vector2(560f, 430f);
+        card.GetComponent<RectTransform>().sizeDelta = new Vector2(600f, 600f);
         PixelArtUITheme.ApplyPanelFrame(card.AddComponent<Image>(), true);
 
         CreateEndText(card.transform, "Title", isVictory ? "VICTORY!" : "GAME OVER", 44f, FontStyles.Bold,
             isVictory ? PixelArtUITheme.GoldHighlight : new Color32(238, 66, 72, 255),
-            new Vector2(0f, 152f), new Vector2(500f, 56f));
+            new Vector2(0f, 245f), new Vector2(500f, 56f));
 
         GameObject statBox = new GameObject("SummaryBox", typeof(RectTransform));
         statBox.transform.SetParent(card.transform, false);
         RectTransform sbRt = statBox.GetComponent<RectTransform>();
-        sbRt.anchoredPosition = new Vector2(0f, 16f);
-        sbRt.sizeDelta = new Vector2(490f, 184f);
+        sbRt.anchoredPosition = new Vector2(0f, 120f);
+        sbRt.sizeDelta = new Vector2(530f, 150f);
         PixelArtUITheme.ApplyPanelFrame(statBox.AddComponent<Image>(), false);
 
         string bonusTag = noArcanaBonus ? "  <color=#52E092>(+30% No-Arcana!)</color>" : "";
@@ -231,11 +231,13 @@ public class PlayerHealth : MonoBehaviour
             $"Vàng nhận được:  <color=#FAC63A>+{finalGoldEarned:N0} G</color>{bonusTag}\n" +
             $"Tổng Vàng hiện có:  <color=#FFFFFF>{PlayerProgressStore.Gold:N0} G</color>";
 
-        CreateEndText(statBox.transform, "Stats", summary, 17f, FontStyles.Bold,
-            PixelArtUITheme.TextCream, Vector2.zero, new Vector2(455f, 160f));
+        CreateEndText(statBox.transform, "Stats", summary, 16f, FontStyles.Bold,
+            PixelArtUITheme.TextCream, Vector2.zero, new Vector2(500f, 140f));
+
+        BuildRunReport(card.transform);
 
         Button retryBtn = CreateEndButton(card.transform, "RetryBtn", "CHƠI LẠI", PixelButtonStyle.EmeraldSuccess,
-            new Vector2(-128f, -142f), new Vector2(226f, 54f), 20f);
+            new Vector2(-128f, -250f), new Vector2(226f, 54f), 20f);
         retryBtn.onClick.RemoveAllListeners();
         retryBtn.onClick.AddListener(() =>
         {
@@ -244,13 +246,79 @@ public class PlayerHealth : MonoBehaviour
         });
 
         Button menuBtn = CreateEndButton(card.transform, "MainMenuBtn", "VỀ MENU", PixelButtonStyle.GoldPrimary,
-            new Vector2(128f, -142f), new Vector2(226f, 54f), 20f);
+            new Vector2(128f, -250f), new Vector2(226f, 54f), 20f);
         menuBtn.onClick.RemoveAllListeners();
         menuBtn.onClick.AddListener(() =>
         {
             Destroy(endOverlay);
             ReturnToMainMenu();
         });
+    }
+
+    /// <summary>Bảng tổng kết trận: quái đã hạ, tổng sát thương, trùm, tiến hóa + dàn vũ khí cuối trận.</summary>
+    private void BuildRunReport(Transform card)
+    {
+        GameObject box = new GameObject("RunReport", typeof(RectTransform));
+        box.transform.SetParent(card, false);
+        RectTransform rt = box.GetComponent<RectTransform>();
+        rt.anchoredPosition = new Vector2(0f, -70f);
+        rt.sizeDelta = new Vector2(530f, 220f);
+        PixelArtUITheme.ApplyPanelFrame(box.AddComponent<Image>(), false);
+
+        string dmg = RunStats.Damage >= 1000000f ? $"{RunStats.Damage / 1000000f:0.0}M"
+                   : RunStats.Damage >= 1000f ? $"{RunStats.Damage / 1000f:0.0}K" : $"{RunStats.Damage:0}";
+        string txt =
+            $"<color=#FAC63A>TRẬN ĐẤU</color>\n" +
+            $"Quái đã hạ: <color=#FFFFFF>{RunStats.Kills:N0}</color>   •   Tổng sát thương: <color=#FF8A5C>{dmg}</color>\n" +
+            $"Tinh anh: <color=#D58BFF>{RunStats.EliteKills}</color>   •   Trùm giữa trận: <color=#FF5C6A>{RunStats.MidBossKills}</color>   •   Tiến hóa: <color=#FFE066>{RunStats.Evolutions}</color>";
+        CreateEndText(box.transform, "ReportText", txt, 15f, FontStyles.Bold, PixelArtUITheme.TextCream,
+            new Vector2(0f, 52f), new Vector2(510f, 100f));
+
+        // Dàn vũ khí cuối trận
+        var icons = new System.Collections.Generic.List<(Sprite icon, string label, Color frame)>();
+        if (WeaponManager.Instance != null)
+            foreach (var w in WeaponManager.Instance.equippedWeapons)
+                if (w != null && w.data != null)
+                    icons.Add((ArtLookup.Try("Weapons", w.data.weaponId), "Lv" + w.currentLevel, new Color(1f, 0.85f, 0.4f)));
+        if (SpecialWeaponManager.Instance != null)
+            foreach (var a in SpecialWeaponManager.Instance.equipped)
+                if (a != null && a.data != null)
+                {
+                    bool evo = SpecialWeaponManager.Instance.IsEvolved(a.data);
+                    icons.Add((a.data.icon != null ? a.data.icon : ArtLookup.Try("SpecialWeapons", a.data.kind.ToString()),
+                        evo ? "EVO" : "Lv" + a.level, evo ? new Color(1f, 0.84f, 0.3f) : a.data.color));
+                }
+        float slot = 58f, gap = 8f;
+        float startX = -(icons.Count * slot + (icons.Count - 1) * gap) * 0.5f + slot * 0.5f;
+        for (int i = 0; i < icons.Count; i++)
+        {
+            GameObject s = new GameObject("Weapon" + i, typeof(RectTransform));
+            s.transform.SetParent(box.transform, false);
+            RectTransform srt = s.GetComponent<RectTransform>();
+            srt.anchoredPosition = new Vector2(startX + i * (slot + gap), -40f);
+            srt.sizeDelta = new Vector2(slot, slot);
+            Image frame = s.AddComponent<Image>();
+            frame.color = icons[i].frame;
+            GameObject ic = new GameObject("Icon", typeof(RectTransform));
+            ic.transform.SetParent(s.transform, false);
+            RectTransform irt = ic.GetComponent<RectTransform>();
+            irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+            irt.offsetMin = new Vector2(3f, 3f); irt.offsetMax = new Vector2(-3f, -3f);
+            Image bg = ic.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.07f, 0.13f, 1f);
+            if (icons[i].icon != null)
+            {
+                GameObject spr = new GameObject("Sprite", typeof(RectTransform));
+                spr.transform.SetParent(ic.transform, false);
+                RectTransform sr = spr.GetComponent<RectTransform>();
+                sr.anchorMin = Vector2.zero; sr.anchorMax = Vector2.one;
+                sr.offsetMin = new Vector2(4f, 4f); sr.offsetMax = new Vector2(-4f, -4f);
+                Image im = spr.AddComponent<Image>();
+                im.sprite = icons[i].icon; im.preserveAspect = true; im.raycastTarget = false;
+            }
+            CreateEndText(s.transform, "Lv", icons[i].label, 13f, FontStyles.Bold, Color.white,
+                new Vector2(0f, -slot * 0.5f - 10f), new Vector2(slot + 10f, 18f));
+        }
     }
 
     private TextMeshProUGUI CreateEndText(Transform parent, string name, string content, float size, FontStyles style, Color color, Vector2 pos, Vector2 boxSize)

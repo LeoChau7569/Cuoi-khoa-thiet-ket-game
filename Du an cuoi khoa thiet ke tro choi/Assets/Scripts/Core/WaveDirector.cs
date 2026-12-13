@@ -355,16 +355,6 @@ public class WaveDirector : MonoBehaviour
         SpawnAtPosition((Vector2)playerTransform.position + randomDir, isElite, swarmFodder: false);
     }
 
-#if UNITY_EDITOR
-    private int debugMidBoss;
-    /// <summary>Chỉ dùng thử trong Editor: gọi ngay trùm giữa trận kế tiếp trong danh sách.</summary>
-    public void DebugSpawnMidBoss()
-    {
-        if (playerTransform == null) return;
-        EnemyController mb = SpawnAtPosition((Vector2)playerTransform.position + Vector2.right * 7f, true);
-        if (mb != null) GameFeel.Banner("! TRÙM GIỮA TRẬN: " + mb.MakeMidBoss(debugMidBoss++) + " !", new Color(1f, 0.65f, 0.2f));
-    }
-#endif
 
     /// <summary>Quái thường xuất hiện quanh một điểm (chiêu "gọi đàn em" của tinh anh / trùm).</summary>
     public void SpawnMinionsAround(Vector2 center, int count, float radius)

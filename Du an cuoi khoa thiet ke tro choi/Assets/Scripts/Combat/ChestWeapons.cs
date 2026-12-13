@@ -291,7 +291,7 @@ public class ChronoFieldBehavior : SpecialBehavior
         pulseTimer -= dt;
         if (pulseTimer <= 0f)
         {
-            pulseTimer = Cooldown;
+            pulseTimer = Cooldown; Sfx();
             float dmg = mgr.ScaledDamage(data, level);
             int n = EnemySwarmManager.QueryEnemiesInRadius(p, r, buf);
             for (int i = 0; i < n; i++) mgr.Hit(buf[i], dmg);
@@ -374,7 +374,7 @@ public class BloodBatsBehavior : SpecialBehavior
                     if (PlayerHealth.Instance != null) PlayerHealth.Instance.Heal(0.6f + 0.15f * level);
                     SpecialFxRunner.Flash(tp, new Color(0.9f, 0.1f, 0.25f, 0.8f), 0.3f, 1.1f, 0.18f);
                     b.state = 2;
-                    b.cd = Cooldown;
+                    b.cd = Cooldown; Sfx(0.25f);
                 }
                 else b.tf.position = pos + to.normalized * step;
             }
@@ -448,7 +448,7 @@ public class DragonBreathBehavior : SpecialBehavior
         c = new Color(1f, 0.85f, 0.3f, 0.5f);
         SpecialFxRunner.FlashLine(origin + dir * (reach * 0.1f), origin + dir * (reach * 0.8f), reach * 0.25f, c, 0.12f);
 
-        timer = Cooldown;
+        timer = Cooldown; Sfx();
     }
 }
 
@@ -486,7 +486,7 @@ public class StormCallerBehavior : SpecialBehavior
             SpecialFxRunner.FlashLine(pos + new Vector2(Random.Range(-1f, 1f), 9f), pos, 0.22f, new Color(0.85f, 0.9f, 1f, 0.9f), 0.12f);
             SpecialFxRunner.Flash(pos, new Color(0.8f, 0.75f, 1f, 0.7f), 0.3f, radius * 2f, 0.2f);
         }
-        timer = Cooldown;
+        timer = Cooldown; Sfx();
     }
 }
 
@@ -514,7 +514,7 @@ public class QuakeSlamBehavior : SpecialBehavior
         timer -= dt;
         if (timer <= 0f)
         {
-            if (Cast()) timer = Cooldown; else timer = 0.3f;
+            if (Cast()) { timer = Cooldown; Sfx(); } else timer = 0.3f;
         }
 
         float r = mgr.ScaledRadius(data, level);
@@ -618,7 +618,7 @@ public class BlackHoleBehavior : SpecialBehavior
         int allowed = Mathf.Max(1, mgr.ScaledCount(data, level));
         if (timer <= 0f && holes.Count < allowed)
         {
-            if (Spawn()) timer = Cooldown; else timer = 0.4f;
+            if (Spawn()) { timer = Cooldown; Sfx(); } else timer = 0.4f;
         }
 
         float r = mgr.ScaledRadius(data, level);
@@ -756,7 +756,7 @@ public class ReaperBehavior : SpecialBehavior
         SpecialFxRunner.Flash(p, c, 0.5f, r * 2f, 0.55f);
         SpecialFxRunner.Flash(p, new Color(0.1f, 0.15f, 0.1f, 0.5f), 0.3f, r * 1.4f, 0.4f);
 
-        timer = Cooldown;
+        timer = Cooldown; Sfx();
     }
 }
 
@@ -794,6 +794,7 @@ public class RotaryBeamBehavior : SpecialBehavior
 
     public override void Tick(float dt)
     {
+        Ambient(dt, 1.2f, 0.14f);
         t += dt;
         int n = Mathf.Max(1, mgr.ScaledCount(data, level));
         Sprite beamSp = ArtLookup.Try("ChestWeapons", "chest_beam");
