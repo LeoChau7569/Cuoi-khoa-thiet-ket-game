@@ -382,8 +382,9 @@ public static class PlayerProgressStore
 
         if (!string.IsNullOrEmpty(normId))
         {
-            if (arcana.icon != null)
-                cachedArcanaSprites[normId] = arcana.icon;
+            Sprite artIcon = ArtLookup.Try("Arcana", normId);
+            if (artIcon != null || arcana.icon != null)
+                cachedArcanaSprites[normId] = artIcon != null ? artIcon : arcana.icon;
             UnlockArcanaById(normId);
         }
 

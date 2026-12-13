@@ -49,6 +49,7 @@ public partial class LevelSystem : MonoBehaviour
     private readonly List<Button> runtimeButtonPool = new List<Button>();
     private RectTransform cardsGridContainer;
     private int initialExpToNextLevel = 50;
+    private int pendingLevelUps = 0; // số lần lên cấp còn chờ chọn thẻ (nhặt nhiều EXP cùng lúc)
 
     private struct UpgradeOption
     {
@@ -72,7 +73,9 @@ public partial class LevelSystem : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        initialExpToNextLevel = Mathf.Max(1, expToNextLevel);
+        // Ngưỡng EXP cấp đầu cao hơn chút để 30 giây đầu không bị màn chọn thẻ hiện liên tục
+        initialExpToNextLevel = Mathf.Max(80, expToNextLevel);
+        expToNextLevel = initialExpToNextLevel;
         SceneManager.sceneLoaded -= OnSceneLoadedResetRun;
         SceneManager.sceneLoaded += OnSceneLoadedResetRun;
     }
@@ -91,6 +94,7 @@ public partial class LevelSystem : MonoBehaviour
 
         currentLevel = 1;
         currentExp = 0;
+        pendingLevelUps = 0;
         expToNextLevel = initialExpToNextLevel;
 
         if (levelUpPanel != null)
@@ -118,7 +122,7 @@ public partial class LevelSystem : MonoBehaviour
     public void AddExp(int amount)
     {
         int mins = PlayerProgressStore.SelectedRunDurationMinutes;
-        float timeExpMult = mins <= 5 ? 1.35f : (mins <= 15 ? 1.0f : 0.82f);
+        float timeExpMult = mins <= 5 ? 1.15f : (mins <= 15 ? 1.0f : 0.9f);
         int scaledExp = Mathf.Max(1, Mathf.RoundToInt(amount * timeExpMult));
 
         currentExp += scaledExp;
@@ -146,6 +150,12 @@ public partial class LevelSystem : MonoBehaviour
             Time.timeScale = 0f;
 
         AudioManager.Instance?.PlayLevelUp();
+        if (levelUpPanel != null && levelUpPanel.activeSelf)
+        {
+            // Đang chọn thẻ: xếp hàng, chọn xong thẻ này sẽ hiện tiếp (trước đây lần lên cấp này bị mất)
+            pendingLevelUps++;
+            return;
+        }
         if (levelUpPanel != null)
         {
             levelUpPanel.transform.SetAsLastSibling();
@@ -506,6 +516,8 @@ public partial class LevelSystem : MonoBehaviour
     private Sprite ResolveArcanaSprite(ArcanaData arcana)
     {
         if (arcana == null) return null;
+        Sprite art = ArtLookup.Try("Arcana", arcana.arcanaId);
+        if (art != null) return art;
         if (arcana.icon != null && !IsSwordFallback(arcana.icon)) return arcana.icon;
 
         if (StatsHUD.Instance != null)
@@ -662,6 +674,7 @@ public partial class LevelSystem : MonoBehaviour
             AudioManager.Instance?.PlayConfirm();
             opt.action?.Invoke();
             GameLibrary.RecordUpgrade(opt.title, opt.fullLabel);
+            if (TryShowPendingLevelUp()) return;
             levelUpPanel.SetActive(false);
 
             if (GamePauseManager.Instance != null)
@@ -669,6 +682,15 @@ public partial class LevelSystem : MonoBehaviour
             else
                 Time.timeScale = 1f;
         });
+    }
+
+    /// <summary>Nếu còn lần lên cấp đang chờ thì đổi sang bộ thẻ mới, giữ trạng thái tạm dừng.</summary>
+    private bool TryShowPendingLevelUp()
+    {
+        if (pendingLevelUps <= 0 || levelUpPanel == null) return false;
+        pendingLevelUps--;
+        PopulateUpgradeChoices();
+        return true;
     }
 
     private void UpdateUI()

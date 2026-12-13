@@ -83,12 +83,12 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 10
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+  m_Sprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 0.84375, y: 0.46875}
+  m_Size: {x: 4, y: 4}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -144,41 +144,43 @@ MonoBehaviour:
   mapEnemyVisuals:
   - mapName: Map 1
     normalAnimator: {fileID: 0}
-    normalSprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+    normalSprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
     eliteAnimator: {fileID: 0}
     eliteSprite: {fileID: 0}
     bossAnimator: {fileID: 0}
     bossSprite: {fileID: 0}
   - mapName: Map 2
     normalAnimator: {fileID: 0}
-    normalSprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+    normalSprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
     eliteAnimator: {fileID: 0}
     eliteSprite: {fileID: 0}
     bossAnimator: {fileID: 0}
     bossSprite: {fileID: 0}
   - mapName: Map 3
     normalAnimator: {fileID: 0}
-    normalSprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+    normalSprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
     eliteAnimator: {fileID: 0}
     eliteSprite: {fileID: 0}
     bossAnimator: {fileID: 0}
     bossSprite: {fileID: 0}
   - mapName: Map 4
     normalAnimator: {fileID: 0}
-    normalSprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+    normalSprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
     eliteAnimator: {fileID: 0}
     eliteSprite: {fileID: 0}
     bossAnimator: {fileID: 0}
     bossSprite: {fileID: 0}
   - mapName: Map 5
     normalAnimator: {fileID: 0}
-    normalSprite: {fileID: 3697742348335465577, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
+    normalSprite: {fileID: 21300000, guid: f22c0bff1b948534fa6b310874dbb44e, type: 3}
     eliteAnimator: {fileID: 0}
     eliteSprite: {fileID: 0}
     bossAnimator: {fileID: 0}
     bossSprite: {fileID: 0}
   moveSpeed: 4.1
   maxHp: 28
+  eliteHpBaseMultiplier: 20
+  eliteHpDpsSeconds: 7
   contactDamage: 34
   basePickupMagnetRadius: 6.5
   pickupMagnetPullSpeed: 15
@@ -187,3 +189,5 @@ MonoBehaviour:
   enemyBorderPadding: 0.25
   normalSizeRatio: 0.75
   bossVictoryLingerSeconds: 15
+  contactRecoilDistance: 1.3
+  contactRecoilDuration: 0.22

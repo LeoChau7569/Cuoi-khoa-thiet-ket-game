@@ -338,6 +338,8 @@ public partial class MainMenuController : MonoBehaviour
 
         Image img = bgObj.AddComponent<Image>();
         img.raycastTarget = false;
+        if (backgroundSprite == null)
+            backgroundSprite = UIKit.Get("main_menu_bg");
         if (backgroundSprite != null)
         {
             img.sprite = backgroundSprite;
@@ -347,6 +349,23 @@ public partial class MainMenuController : MonoBehaviour
         else
         {
             img.color = new Color32(18, 22, 38, 255);
+        }
+
+        // Lớp tối viền màn hình để chữ & nút nổi hơn trên nền
+        Sprite vig = UIKit.Get("vignette");
+        if (vig != null)
+        {
+            GameObject vObj = new GameObject("MainMenu_Vignette", typeof(RectTransform));
+            vObj.transform.SetParent(root, false);
+            RectTransform vRt = vObj.GetComponent<RectTransform>();
+            vRt.anchorMin = Vector2.zero;
+            vRt.anchorMax = Vector2.one;
+            vRt.offsetMin = Vector2.zero;
+            vRt.offsetMax = Vector2.zero;
+            Image vImg = vObj.AddComponent<Image>();
+            vImg.sprite = vig;
+            vImg.raycastTarget = false;
+            vImg.color = Color.white;
         }
     }
 
@@ -874,6 +893,11 @@ public partial class MainMenuController : MonoBehaviour
 
     private void ApplyCustomPanel(Image img, bool isHighlight)
     {
+        if (UIKit.Available)
+        {
+            PixelArtUITheme.ApplyPanelFrame(img, isHighlight);
+            return;
+        }
         if (panelFrameSprite != null)
         {
             img.sprite = panelFrameSprite;
@@ -888,6 +912,7 @@ public partial class MainMenuController : MonoBehaviour
 
     private void ApplyCustomButtonStyle(Button btn, PixelButtonStyle style, float fontSize)
     {
+        if (PixelArtUITheme.ApplyKitButton(btn, style, fontSize)) return;
         Sprite customSprite = style switch
         {
             PixelButtonStyle.GoldPrimary => goldButtonSprite,
@@ -1061,4 +1086,4 @@ public partial class MainMenuController : MonoBehaviour
             }
         }
     }
-}
+}

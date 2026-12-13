@@ -36,21 +36,18 @@ public class ExpGem : MonoBehaviour
         float totalSeconds = GameTimer.Instance != null ? Mathf.Max(60f, GameTimer.Instance.TotalTime) : 360f;
         float progress = GameTimer.Instance != null ? GameTimer.Instance.Progress : 0f;
 
-        // Tăng mạnh gấp 2.5 - 3 lần so với bản cũ:
-        // - Màn 3p (180s): ~7.2x (~72 EXP/viên)
-        // - Màn 6p (360s): ~5.8x (~58 EXP/viên -> lên Lv.20-25 cực nhanh)
-        // - Màn 10p (600s): ~4.2x (~42 EXP/viên)
-        // - Màn 15p - 30p: 3.0x -> 2.0x để farm đều cả trận dài
+        // Cân bằng lại: bản cũ nhân 6-7 lần khiến 1 viên ngọc lên 1-2 cấp, màn hình chọn thẻ hiện liên tục.
+        // Giờ khoảng 3 viên đầu ván mới lên Lv.2, nhịp lên cấp ~10-20 giây.
         float durationMult;
         if (totalSeconds <= 360f)
-            durationMult = Mathf.Lerp(7.2f, 5.8f, Mathf.Clamp01((totalSeconds - 180f) / 180f));
+            durationMult = Mathf.Lerp(1.9f, 1.5f, Mathf.Clamp01((totalSeconds - 180f) / 180f));
         else if (totalSeconds <= 600f)
-            durationMult = Mathf.Lerp(5.8f, 4.2f, (totalSeconds - 360f) / 240f);
+            durationMult = Mathf.Lerp(1.5f, 1.15f, (totalSeconds - 360f) / 240f);
         else
-            durationMult = Mathf.Lerp(3.2f, 2.0f, Mathf.Clamp01((totalSeconds - 600f) / 1200f));
+            durationMult = Mathf.Lerp(1.05f, 0.8f, Mathf.Clamp01((totalSeconds - 600f) / 1200f));
 
-        // Tăng dần theo tiến độ trận đấu (+80% ở cuối trận) để bù ngưỡng EXP cao ở Lv.15+
-        float lateGameBoost = 1f + progress * 0.80f;
+        // Tăng dần theo tiến độ trận để bù ngưỡng EXP cao ở cấp cao
+        float lateGameBoost = 1f + progress * 0.6f;
 
         return Mathf.Max(1, Mathf.RoundToInt(expValue * durationMult * lateGameBoost));
     }

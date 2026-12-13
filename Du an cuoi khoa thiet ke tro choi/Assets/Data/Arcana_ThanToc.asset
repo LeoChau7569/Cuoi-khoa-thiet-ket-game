@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ArcanaData
   arcanaId: ThanToc
   arcanaName: "Th\u1EA7n T\u1ED1c"
-  description: "+25% t\u1ED1c \u0111\u1ED9 di chuy\u1EC3n."
+  description: "+22% t\u1ED1c \u0111\u1ED9 di chuy\u1EC3n."
   icon: {fileID: -8966643095438776406, guid: 34fd0d510daaf7944a0272e66a71ebcd, type: 3}
   effectType: 3

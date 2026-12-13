@@ -15,6 +15,8 @@ public class PlayerHealth : MonoBehaviour
     private float baseMaxHp;
     private float currentHp;
     private float invulnerableTimer;
+    [Tooltip("Thời gian bất tử sau khi trúng đòn (trước đây 0.3s: bị cả bầy quái rút máu quá nhanh)")]
+    [SerializeField] private float invulnerabilityDuration = 0.6f;
     private bool hasEndedRun = false;
 
     public float CurrentHp => currentHp;
@@ -95,7 +97,7 @@ public class PlayerHealth : MonoBehaviour
         if (PlayerStats.Instance != null) amount *= PlayerStats.Instance.damageTakenMultiplier;
         currentHp -= amount;
         AudioManager.Instance?.PlayPlayerHurt();
-        invulnerableTimer = 0.3f;
+        invulnerableTimer = invulnerabilityDuration;
         UpdateHealthUI();
 
         if (currentHp <= 0f)
@@ -103,6 +105,18 @@ public class PlayerHealth : MonoBehaviour
             currentHp = 0f;
             Die();
         }
+    }
+
+    /// <summary>Ẩn thanh máu cũ ở góc dưới (HUD mới đã có thanh máu góc trên trái).</summary>
+    public void HideLegacyHealthBar()
+    {
+        if (hpFillBar != null)
+        {
+            Transform bg = hpFillBar.transform.parent;
+            if (bg != null && bg.GetComponent<Canvas>() == null) bg.gameObject.SetActive(false);
+            else hpFillBar.gameObject.SetActive(false);
+        }
+        if (hpText != null) hpText.gameObject.SetActive(false);
     }
 
     private void UpdateHealthUI()

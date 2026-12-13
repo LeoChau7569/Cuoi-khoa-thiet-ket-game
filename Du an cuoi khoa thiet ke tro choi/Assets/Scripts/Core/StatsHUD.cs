@@ -235,6 +235,7 @@ public class StatsHUD : MonoBehaviour
         htRt.offsetMax = Vector2.zero;
         hudHpText = hpTxtObj.AddComponent<TextMeshProUGUI>();
         hudHpText.text = "HP 100/100";
+        if (PlayerHealth.Instance != null) PlayerHealth.Instance.HideLegacyHealthBar();
         hudHpText.fontSize = 13f;
         hudHpText.fontStyle = FontStyles.Bold;
         hudHpText.color = PixelArtUITheme.TextCream;
@@ -495,9 +496,11 @@ public class StatsHUD : MonoBehaviour
                     {
                         if (w == null || w.data == null) continue;
                         string wName = (w.data.weaponName ?? w.data.name ?? "").ToLower();
-                        Sprite icon = null;
+                        // Icon pixel art theo weaponId (Resources/Sprites/Weapons/<weaponId>.png)
+                        Sprite icon = ArtLookup.Try("Weapons", w.data.weaponId);
 
-                        if ((wName.Contains("vô cực") || wName.Contains("đại pháo") || wName.Contains("đại bác") || wName.Contains("infinity")) && infinityCannonIcon != null)
+                        if (icon != null) { }
+                        else if ((wName.Contains("vô cực") || wName.Contains("đại pháo") || wName.Contains("đại bác") || wName.Contains("infinity")) && infinityCannonIcon != null)
                             icon = infinityCannonIcon;
                         else if ((wName.Contains("liên thanh") || wName.Contains("machine")) && machineGunIcon != null)
                             icon = machineGunIcon;
@@ -631,6 +634,9 @@ public class StatsHUD : MonoBehaviour
     public Sprite ResolveArcanaIcon(ArcanaData a)
     {
         if (a == null) return fallbackItemIcon;
+        // Ưu tiên icon pixel art riêng của Arcana (Resources/Sprites/Arcana/<arcanaId>.png)
+        Sprite art = ArtLookup.Try("Arcana", a.arcanaId);
+        if (art != null) return art;
         if (a.icon != null) return a.icon;
 
         string lowerA = (a.arcanaName ?? "").ToLowerInvariant();

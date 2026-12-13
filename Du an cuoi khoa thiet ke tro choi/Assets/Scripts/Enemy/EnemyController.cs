@@ -426,6 +426,14 @@ public class EnemyController : MonoBehaviour
 
         if (spriteRenderer != null && targetSprite != null)
             spriteRenderer.sprite = targetSprite;
+
+        // Hình pixel art có hoạt ảnh (ưu tiên hơn sprite tĩnh cũ)
+        if (PixelEnemyArt.ApplyRole(spriteRenderer, isElite, isBoss))
+        {
+            hasCustomThemeVisual = true;
+            if (enemyAnimator != null) enemyAnimator.enabled = false;
+            if (spriteAnimator != null) spriteAnimator.enabled = false;
+        }
     }
 
     public void SetMovingAnimation(bool isMoving)
@@ -451,6 +459,7 @@ public class EnemyController : MonoBehaviour
 
     public void TriggerSkillAnimation()
     {
+        PixelEnemyArt.PlayCast(this);
         if (spriteAnimator != null && spriteAnimator.enabled)
             spriteAnimator.PlayAttackOnce();
 
@@ -497,6 +506,7 @@ public class EnemyController : MonoBehaviour
         if (spriteAnimator != null) spriteAnimator.enabled = false;
         if (enemyAnimator != null) enemyAnimator.enabled = false;
         if (spriteRenderer != null) spriteRenderer.sprite = EnemyCapsule.For(KindId);
+        bool pixelKind = PixelEnemyArt.ApplyKind(spriteRenderer, KindId);
 
         float progress = GameTimer.Instance != null ? GameTimer.Instance.Progress : 0f;
         float shot = EstimatePlayerSingleShotDamage();
@@ -538,7 +548,7 @@ public class EnemyController : MonoBehaviour
         }
 
         // Có ảnh vẽ tay (Resources/Sprites/Enemies/<id>.png) thì giữ nguyên màu ảnh, chỉ giữ độ mờ; hình giữ chỗ vẫn tô màu để phân biệt.
-        if (ArtLookup.Try("Enemies", KindId) != null)
+        if (pixelKind || ArtLookup.Try("Enemies", KindId) != null)
             baseTintColor = new Color(1f, 1f, 1f, baseTintColor.a);
         currentHp = currentMaxHp;
         if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
@@ -2079,4 +2089,4 @@ public class EpicDamagePopup : MonoBehaviour
             pool.Enqueue(this);
         }
     }
-}
+}

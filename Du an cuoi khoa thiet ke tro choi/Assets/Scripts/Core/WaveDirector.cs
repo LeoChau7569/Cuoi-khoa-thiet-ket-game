@@ -15,8 +15,8 @@ public class WaveDirector : MonoBehaviour
 
     [Header("Giới hạn số lượng quái trên map (Horde Mode)")]
     [SerializeField] private int baseMaxActiveEnemies = 140;
-    [SerializeField] private int machineGunMaxEnemies = 240;
-    [SerializeField] private int infinityCannonMaxEnemies = 360;
+    [SerializeField] private int machineGunMaxEnemies = 170;
+    [SerializeField] private int infinityCannonMaxEnemies = 200;
 
     [Header("Map Boundaries")]
     [SerializeField] private Tilemap groundTilemap;
@@ -28,6 +28,9 @@ public class WaveDirector : MonoBehaviour
 
     [Header("Progression Scaling")]
     public float timeMultiplier = 1f;
+    [Tooltip("Trần của timeMultiplier: trước đây tăng vô hạn (+0.28 mỗi 20 giây) khiến cuối trận quái quá trâu")]
+    [SerializeField] private float maxTimeMultiplier = 2.6f;
+    [SerializeField] private float timeMultiplierStep = 0.15f;
 
     private Transform playerTransform;
     private float spawnTimer;
@@ -44,8 +47,9 @@ public class WaveDirector : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        machineGunMaxEnemies = 240;
-        infinityCannonMaxEnemies = 360;
+        // Cân bằng: vũ khí mạnh chỉ tăng nhẹ mật độ quái, không còn "phạt" người chơi gấp 2-3 lần
+        machineGunMaxEnemies = 170;
+        infinityCannonMaxEnemies = 200;
     }
 
     private void Start()
@@ -174,10 +178,10 @@ public class WaveDirector : MonoBehaviour
         if (currentEvoStep > lastEvoStep && !bossSpawned)
         {
             lastEvoStep = currentEvoStep;
-            timeMultiplier += 0.28f;
+            timeMultiplier = Mathf.Min(maxTimeMultiplier, timeMultiplier + timeMultiplierStep);
         }
 
-        float weaponSpawnSpeedup = weaponTier == 2 ? 0.32f : (weaponTier == 1 ? 0.48f : 1.0f);
+        float weaponSpawnSpeedup = weaponTier == 2 ? 0.80f : (weaponTier == 1 ? 0.90f : 1.0f);
         float currentSpawnInterval = Mathf.Max(0.16f, Mathf.Lerp(baseSpawnInterval, minSpawnInterval, progress) * weaponSpawnSpeedup * PlayerProgressStore.SpawnIntervalMultiplier);
 
         if (elapsed < totalDuration - 15f && !bossSpawned)
@@ -194,7 +198,7 @@ public class WaveDirector : MonoBehaviour
                 {
                     nextEliteCountdown = eliteRespawnDelayAfterKill;
                     evolutionReadyTimer = 0f;
-                    int swarmSize = weaponTier >= 2 ? 90 : (weaponTier == 1 ? 55 : 18);
+                    int swarmSize = weaponTier >= 2 ? 30 : (weaponTier == 1 ? 24 : 18);
                     TriggerEliteWave(swarmSize, currentEnemyCap);
                 }
                 else
@@ -234,9 +238,9 @@ public class WaveDirector : MonoBehaviour
                 // Mật độ cao kiểu Vampire Survivors: lô đầu ván đã 5-7 con, tăng dần theo thời gian
                 int batchSize = Mathf.RoundToInt(Mathf.Lerp(5f, 11f, progress)) + Random.Range(0, 3);
                 if (weaponTier >= 2)
-                    batchSize = Random.Range(45, 70);
+                    batchSize += Random.Range(4, 8);
                 else if (weaponTier == 1)
-                    batchSize = Random.Range(28, 42);
+                    batchSize += Random.Range(2, 5);
 
                 int spawnCount = Mathf.Min(batchSize, currentEnemyCap - activeNow);
                 float baseAngle = Random.Range(0f, 360f);
@@ -252,7 +256,20 @@ public class WaveDirector : MonoBehaviour
         }
     }
 
+    private float chestScanTimer;
+    private bool chestScanCached;
+
     private bool HasUncollectedChestOnMap()
+    {
+        // Quét toàn bộ Transform rất tốn (hàng trăm quái + đạn): chỉ quét lại mỗi 0.5 giây
+        chestScanTimer -= Time.deltaTime;
+        if (chestScanTimer > 0f) return chestScanCached;
+        chestScanTimer = 0.5f;
+        chestScanCached = ScanForUncollectedChest();
+        return chestScanCached;
+    }
+
+    private bool ScanForUncollectedChest()
     {
         foreach (Transform tf in FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {

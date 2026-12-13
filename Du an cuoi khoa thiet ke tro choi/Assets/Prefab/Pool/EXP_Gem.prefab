@@ -141,6 +141,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 145f350e99134054dbcc7018da44d5fc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ExpGem
-  expValue: 10
+  expValue: 4
   magnetRadius: 7
   moveSpeed: 14

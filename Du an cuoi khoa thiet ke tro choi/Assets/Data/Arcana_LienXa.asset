@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ArcanaData
   arcanaId: LienXa
   arcanaName: "Li\xEAn X\u1EA1"
-  description: "+22% t\u1ED1c \u0111\u1ED9 b\u1EAFn."
+  description: "+30% t\u1ED1c \u0111\u1ED9 b\u1EAFn."
   icon: {fileID: 2626417677242750488, guid: 26ac9b4dce7969e4a8b37171fe944098, type: 3}
   effectType: 4

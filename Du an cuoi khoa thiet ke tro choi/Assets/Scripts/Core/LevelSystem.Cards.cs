@@ -117,6 +117,14 @@ public partial class LevelSystem
 
         Image border = card.AddComponent<Image>();
         border.color = rc;
+        Sprite slotSprite = opt.rarity switch
+        {
+            PixelArtUITheme.ItemRarityTier.LegendaryGold => UIKit.Get("slot_legendary"),
+            PixelArtUITheme.ItemRarityTier.RareBlue => UIKit.Get("slot_rare"),
+            _ => UIKit.Get("slot_common")
+        };
+        bool kitCard = slotSprite != null;
+        if (kitCard) UIKit.ApplySliced(border, slotSprite);
 
         GameObject innerGo = new GameObject("Inner", typeof(RectTransform));
         innerGo.transform.SetParent(card.transform, false);
@@ -126,6 +134,12 @@ public partial class LevelSystem
         Image bg = innerGo.AddComponent<Image>();
         bg.color = Color.Lerp(new Color(0.07f, 0.07f, 0.1f, 0.98f), rc, 0.14f);
         bg.raycastTarget = false;
+        if (kitCard)
+        {
+            // Khung thẻ đã có nền tối: chỉ phủ một lớp màu độ hiếm thật nhẹ từ trên xuống
+            inner.offsetMin = new Vector2(12f, 12f); inner.offsetMax = new Vector2(-12f, -12f);
+            UIKit.ApplySliced(bg, UIKit.Get("rounded_fill"), new Color(rc.r, rc.g, rc.b, 0.10f));
+        }
 
         // Nhãn loại (trên cùng)
         string tagText = string.IsNullOrEmpty(opt.levelTag) ? opt.categoryTag : opt.categoryTag + "  •  " + opt.levelTag;
@@ -137,6 +151,19 @@ public partial class LevelSystem
         iconGo.transform.SetParent(inner, false);
         RectTransform iconRt = iconGo.GetComponent<RectTransform>();
         PlaceTop(iconRt, -42f, 110f, 110f);
+        Sprite glowSp = UIKit.Get("glow");
+        if (glowSp != null)
+        {
+            GameObject glowGo = new GameObject("IconGlow", typeof(RectTransform));
+            glowGo.transform.SetParent(inner, false);
+            RectTransform gRt = glowGo.GetComponent<RectTransform>();
+            PlaceTop(gRt, -22f, 150f, 150f);
+            Image gImg = glowGo.AddComponent<Image>();
+            gImg.sprite = glowSp;
+            gImg.color = new Color(rc.r, rc.g, rc.b, 0.35f);
+            gImg.raycastTarget = false;
+            glowGo.transform.SetSiblingIndex(iconGo.transform.GetSiblingIndex());
+        }
         Image icon = iconGo.AddComponent<Image>();
         icon.raycastTarget = false;
         icon.preserveAspect = true;
@@ -185,6 +212,7 @@ public partial class LevelSystem
         AudioManager.Instance?.PlayConfirm();
         opt.action?.Invoke();
         GameLibrary.RecordUpgrade(opt.title, opt.fullLabel);
+        if (TryShowPendingLevelUp()) return;
         levelUpPanel.SetActive(false);
         if (cardsOverlay != null) cardsOverlay.SetActive(false);
 

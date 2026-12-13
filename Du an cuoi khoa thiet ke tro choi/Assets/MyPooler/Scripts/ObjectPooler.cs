@@ -207,9 +207,12 @@ namespace MyPooler
             poolDictionary = new Dictionary<string, Queue<GameObject>>();
             parents = new Dictionary<string, Transform>();
             activeObjects = new Dictionary<string, List<GameObject>>();
+            // Sửa NullReferenceException khi về menu: ObjectPooler được tạo mới qua Instance (không có danh sách pool)
+            if (pools == null) pools = new List<Pool>();
 
             foreach (Pool pool in pools)
             {
+                if (pool == null || pool.prefab == null || string.IsNullOrEmpty(pool.tag) || poolDictionary.ContainsKey(pool.tag)) continue;
                 GameObject poolObject = new GameObject(pool.tag + "_Pool");
                 poolObject.transform.SetParent(this.transform);
                 parents.Add(pool.tag, poolObject.transform);

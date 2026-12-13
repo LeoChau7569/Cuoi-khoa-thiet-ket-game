@@ -54,30 +54,30 @@ public static class PixelArtUITheme
         return sp;
     }
 
-    public static Sprite PanelStoneGoldSprite => IsInvalid(panelStoneGold) ? (panelStoneGold = CreateOrnateFrameSprite()) : panelStoneGold;
-    public static Sprite SubPanelSlateSprite => IsInvalid(subPanelSlate) ? (subPanelSlate = CreateBevelBoxSprite(16, 4,
-        new Color32(24, 30, 46, 245), new Color32(82, 100, 136, 255), new Color32(48, 60, 86, 255), new Color32(12, 15, 24, 255))) : subPanelSlate;
-    public static Sprite SlotFrameSprite => IsInvalid(slotFrame) ? (slotFrame = CreateBevelBoxSprite(16, 4,
-        new Color32(20, 24, 38, 255), new Color32(120, 136, 168, 255), new Color32(72, 84, 112, 255), new Color32(10, 12, 20, 255))) : slotFrame;
+    public static Sprite PanelStoneGoldSprite => UIKit.Get("panel_main") ?? (IsInvalid(panelStoneGold) ? (panelStoneGold = CreateOrnateFrameSprite()) : panelStoneGold);
+    public static Sprite SubPanelSlateSprite => UIKit.Get("panel_sub") ?? (IsInvalid(subPanelSlate) ? (subPanelSlate = CreateBevelBoxSprite(16, 4,
+        new Color32(24, 30, 46, 245), new Color32(82, 100, 136, 255), new Color32(48, 60, 86, 255), new Color32(12, 15, 24, 255))) : subPanelSlate);
+    public static Sprite SlotFrameSprite => UIKit.Get("slot_frame") ?? (IsInvalid(slotFrame) ? (slotFrame = CreateBevelBoxSprite(16, 4,
+        new Color32(20, 24, 38, 255), new Color32(120, 136, 168, 255), new Color32(72, 84, 112, 255), new Color32(10, 12, 20, 255))) : slotFrame);
 
-    public static Sprite SlotCommonWhiteSprite => IsInvalid(slotCommonWhite) ? (slotCommonWhite = CreateBevelBoxSprite(20, 5,
-        new Color32(28, 32, 44, 255), new Color32(248, 250, 255, 255), new Color32(198, 206, 222, 255), new Color32(110, 118, 136, 255))) : slotCommonWhite;
+    public static Sprite SlotCommonWhiteSprite => UIKit.Get("slot_common") ?? (IsInvalid(slotCommonWhite) ? (slotCommonWhite = CreateBevelBoxSprite(20, 5,
+        new Color32(28, 32, 44, 255), new Color32(248, 250, 255, 255), new Color32(198, 206, 222, 255), new Color32(110, 118, 136, 255))) : slotCommonWhite);
 
-    public static Sprite SlotRareBlueSprite => IsInvalid(slotRareBlue) ? (slotRareBlue = CreateBevelBoxSprite(20, 5,
-        new Color32(16, 36, 68, 255), new Color32(110, 228, 255, 255), new Color32(42, 162, 248, 255), new Color32(14, 76, 156, 255))) : slotRareBlue;
+    public static Sprite SlotRareBlueSprite => UIKit.Get("slot_rare") ?? (IsInvalid(slotRareBlue) ? (slotRareBlue = CreateBevelBoxSprite(20, 5,
+        new Color32(16, 36, 68, 255), new Color32(110, 228, 255, 255), new Color32(42, 162, 248, 255), new Color32(14, 76, 156, 255))) : slotRareBlue);
 
-    public static Sprite SlotLegendaryGoldSprite => IsInvalid(slotLegendaryGold) ? (slotLegendaryGold = CreateBevelBoxSprite(20, 5,
-        new Color32(52, 34, 10, 255), new Color32(255, 242, 128, 255), new Color32(248, 186, 36, 255), new Color32(156, 92, 12, 255))) : slotLegendaryGold;
+    public static Sprite SlotLegendaryGoldSprite => UIKit.Get("slot_legendary") ?? (IsInvalid(slotLegendaryGold) ? (slotLegendaryGold = CreateBevelBoxSprite(20, 5,
+        new Color32(52, 34, 10, 255), new Color32(255, 242, 128, 255), new Color32(248, 186, 36, 255), new Color32(156, 92, 12, 255))) : slotLegendaryGold);
 
-    public static Sprite RadialGlowSprite => IsInvalid(radialGlowSprite) ? (radialGlowSprite = CreateRadialGlowSprite()) : radialGlowSprite;
+    public static Sprite RadialGlowSprite => UIKit.Get("glow") ?? (IsInvalid(radialGlowSprite) ? (radialGlowSprite = CreateRadialGlowSprite()) : radialGlowSprite);
 
-    public static Sprite BarFrameSprite => IsInvalid(barFrame) ? (barFrame = CreateBevelBoxSprite(12, 3,
-        new Color32(14, 17, 26, 255), new Color32(95, 112, 145, 255), new Color32(55, 66, 90, 255), new Color32(8, 10, 16, 255))) : barFrame;
-    public static Sprite BarFillSprite => IsInvalid(barFill) ? (barFill = CreateSolidPixelBarSprite()) : barFill;
-    public static Sprite SliderTrackSprite => IsInvalid(sliderTrack) ? (sliderTrack = CreateBevelBoxSprite(12, 3,
-        new Color32(16, 20, 32, 255), new Color32(66, 82, 114, 255), new Color32(42, 52, 76, 255), new Color32(10, 12, 20, 255))) : sliderTrack;
-    public static Sprite SliderFillSprite => IsInvalid(sliderFill) ? (sliderFill = CreateSolidPixelBarSprite()) : sliderFill;
-    public static Sprite SliderKnobSprite => IsInvalid(sliderKnob) ? (sliderKnob = CreateSliderKnobSprite()) : sliderKnob;
+    public static Sprite BarFrameSprite => UIKit.Get("bar_frame") ?? (IsInvalid(barFrame) ? (barFrame = CreateBevelBoxSprite(12, 3,
+        new Color32(14, 17, 26, 255), new Color32(95, 112, 145, 255), new Color32(55, 66, 90, 255), new Color32(8, 10, 16, 255))) : barFrame);
+    public static Sprite BarFillSprite => UIKit.Get("bar_fill") ?? (IsInvalid(barFill) ? (barFill = CreateSolidPixelBarSprite()) : barFill);
+    public static Sprite SliderTrackSprite => UIKit.Get("bar_frame") ?? (IsInvalid(sliderTrack) ? (sliderTrack = CreateBevelBoxSprite(12, 3,
+        new Color32(16, 20, 32, 255), new Color32(66, 82, 114, 255), new Color32(42, 52, 76, 255), new Color32(10, 12, 20, 255))) : sliderTrack);
+    public static Sprite SliderFillSprite => UIKit.Get("bar_fill") ?? (IsInvalid(sliderFill) ? (sliderFill = CreateSolidPixelBarSprite()) : sliderFill);
+    public static Sprite SliderKnobSprite => UIKit.Get("slider_knob") ?? (IsInvalid(sliderKnob) ? (sliderKnob = CreateSliderKnobSprite()) : sliderKnob);
     public static Sprite SpeakerOnSprite => IsInvalid(speakerOnIcon) ? (speakerOnIcon = CreateSpeakerSprite(false)) : speakerOnIcon;
     public static Sprite SpeakerMutedSprite => IsInvalid(speakerMutedIcon) ? (speakerMutedIcon = CreateSpeakerSprite(true)) : speakerMutedIcon;
     public static Sprite CloseCrossSprite => IsInvalid(closeCrossIcon) ? (closeCrossIcon = CreateCloseCrossSprite()) : closeCrossIcon;
@@ -89,9 +89,7 @@ public static class PixelArtUITheme
         Sprite sp = isPrimaryGoldFrame ? PanelStoneGoldSprite : SubPanelSlateSprite;
         if (!IsInvalid(sp))
         {
-            img.sprite = sp;
-            img.type = Image.Type.Sliced;
-            img.color = Color.white;
+            UIKit.ApplySliced(img, sp);
         }
         else
         {
@@ -111,6 +109,7 @@ public static class PixelArtUITheme
         };
         frameImg.type = Image.Type.Sliced;
         frameImg.color = Color.white;
+        AutoSliceScale.Attach(frameImg);
     }
 
     public static Image AttachRarityGlow(RectTransform slotRt, ItemRarityTier tier)
@@ -144,6 +143,7 @@ public static class PixelArtUITheme
     public static void ApplyPixelButton(Button btn, PixelButtonStyle style, float fontSize = 18f)
     {
         if (btn == null) return;
+        if (ApplyKitButton(btn, style, fontSize)) return;
 
         Color32 baseCol, topLight, bottomShadow, hoverCol, pressCol;
         switch (style)
@@ -219,6 +219,49 @@ public static class PixelArtUITheme
 
         if (btn.GetComponent<PixelButtonFeedback>() == null)
             btn.gameObject.AddComponent<PixelButtonFeedback>();
+    }
+
+    /// <summary>Nút kiểu cartoon từ bộ UIKit (có trạng thái hover / nhấn / khóa).</summary>
+    public static bool ApplyKitButton(Button btn, PixelButtonStyle style, float fontSize)
+    {
+        Sprite normal = UIKit.Button(style, "normal");
+        if (normal == null) return false;
+
+        Image targetImg = btn.GetComponent<Image>();
+        if (targetImg != null)
+        {
+            UIKit.ApplySliced(targetImg, normal);
+            btn.targetGraphic = targetImg;
+        }
+
+        btn.transition = Selectable.Transition.SpriteSwap;
+        btn.spriteState = new SpriteState
+        {
+            highlightedSprite = UIKit.Button(style, "hover"),
+            pressedSprite = UIKit.Button(style, "pressed"),
+            selectedSprite = normal,
+            disabledSprite = UIKit.Get("btn_disabled_normal")
+        };
+
+        TextMeshProUGUI tmp = btn.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (tmp != null)
+        {
+            tmp.fontSize = fontSize;
+            UIKit.SetFont(tmp, UIKit.TitleFont);
+            tmp.fontStyle &= ~FontStyles.Bold;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMax = fontSize;
+            tmp.fontSizeMin = Mathf.Max(8f, fontSize * 0.6f);
+            bool gold = style == PixelButtonStyle.GoldPrimary;
+            tmp.color = gold ? UIKit.TextDarkBrown : UIKit.TextCream;
+            // Chữ nằm trên phần thân nút (phần gờ dưới chiếm ~1/8 chiều cao)
+            tmp.margin = new Vector4(6f, 0f, 6f, 4f);
+            UIKit.StyleText(tmp, gold ? 0.12f : 0.24f, gold ? new Color32(255, 236, 160, 200) : UIKit.Outline);
+        }
+
+        if (btn.GetComponent<PixelButtonFeedback>() == null)
+            btn.gameObject.AddComponent<PixelButtonFeedback>();
+        return true;
     }
 
     private static Sprite CreateRadialGlowSprite()
@@ -538,4 +581,4 @@ public class PixelPanelAnimator : MonoBehaviour
         transform.localScale = Vector3.Lerp(Vector3.one * 0.92f, Vector3.one, ease);
         if (canvasGroup != null) canvasGroup.alpha = ease;
     }
-}
+}

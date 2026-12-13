@@ -31,7 +31,7 @@ public class CharacterSkin : MonoBehaviour
     [Tooltip("Tự ghép đầu + thân của nhân vật 2, 3... theo đúng vị trí trong ảnh gốc, lấy nhân vật đầu tiên (hero) làm chuẩn. Tắt đi nếu bạn muốn tự căn bằng Offset / Head Offset.")]
     [SerializeField] private bool autoAlignToFirstSkin = true;
     [Tooltip("Hạ thêm đầu của các nhân vật không phải skin đầu tiên (đơn vị world, âm = hạ xuống). Chỉnh số này nếu đầu vẫn cao/thấp.")]
-    [SerializeField] private float autoHeadExtraDrop = -0.07f;
+    [SerializeField] private float autoHeadExtraDrop = 0f; // art pixel mới vẽ cùng khung với hero nên không cần hạ đầu
     [SerializeField] private float bobAmount = 0.05f;
     [SerializeField] private float bobSpeed = 14f;
 
