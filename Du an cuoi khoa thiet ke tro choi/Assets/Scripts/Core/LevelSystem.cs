@@ -132,6 +132,15 @@ public partial class LevelSystem : MonoBehaviour
         }
         UpdateUI();
     }
+    /// <summary>Số ô CHỈ SỐ đang dùng: mỗi nội tại + mỗi loại thẻ chỉ số đã nhận.</summary>
+    private int CountStatSlots()
+    {
+        int n = WeaponManager.Instance != null ? WeaponManager.Instance.equippedPassives.Count : 0;
+        List<StatCard> all = StatCardLibrary.All;
+        for (int i = 0; i < all.Count; i++) if (all[i].Stacks > 0) n++;
+        return n;
+    }
+
     private void LevelUp()
     {
         currentExp -= expToNextLevel;
@@ -141,8 +150,10 @@ public partial class LevelSystem : MonoBehaviour
         // (Bỏ +2% tốc chạy mỗi cấp: giữ nhịp game chậm, ổn định như Vampire Survivors)
 
         // Đầu trận lên cấp nhanh để sớm có nhiều kỹ năng, càng về sau càng chậm lại (kiểu Vampire Survivors)
-        float multiplier = currentLevel <= 10 ? 1.18f : (currentLevel <= 20 ? 1.32f : 1.45f);
-        expToNextLevel = Mathf.RoundToInt(expToNextLevel * multiplier) + (currentLevel * 8);
+        // Tăng TUYẾN TÍNH như Vampire Survivors (trước là nhân lũy thừa => cuối trận gần như không lên cấp được,
+        // không đủ để tối đa kỹ năng): +14/cấp đến cấp 20, +20/cấp đến cấp 40, sau đó +28/cấp
+        int step = currentLevel <= 20 ? 14 : (currentLevel <= 40 ? 20 : 28);
+        expToNextLevel += step;
 
         if (GamePauseManager.Instance != null)
             GamePauseManager.Instance.RequestPause(PauseReason.LevelUp);
@@ -259,7 +270,7 @@ public partial class LevelSystem : MonoBehaviour
                     action = () => WeaponManager.Instance.AddOrUpgradeWeapon(w)
                 });
             }
-            else if (!evolutionOnlyWeapons.Contains(w) && equipped == null)
+            else if (!evolutionOnlyWeapons.Contains(w) && equipped == null && WeaponManager.Instance.equippedWeapons.Count < LoadoutHUD.MaxGuns)
             {
                 allChoices.Add(new UpgradeOption
                 {
@@ -276,12 +287,14 @@ public partial class LevelSystem : MonoBehaviour
         }
 
         bool moveSpeedMaxed = IsMoveSpeedMaxed();
+        bool statSlotsFull = CountStatSlots() >= LoadoutHUD.StatSlotCap;   // đầy ô CHỈ SỐ => chỉ nâng cấp thứ đã có
         foreach (var p in availablePassives)
         {
             if (p == null) continue;
             if (moveSpeedMaxed && IsSpeedRelatedPassive(p)) continue;
 
             var equipped = WeaponManager.Instance.equippedPassives.Find(x => x.data == p);
+            if (equipped == null && statSlotsFull) continue;
             if (equipped == null || equipped.currentLevel < p.maxLevel)
             {
                 int nextLv = equipped == null ? 1 : equipped.currentLevel + 1;
@@ -380,7 +393,9 @@ public partial class LevelSystem : MonoBehaviour
 
         // ── THẺ CHỈ SỐ MỞ RỘNG (đánh đổi / nguyên tố / sinh tồn...) - xem StatCardLibrary ──
         int statStart = allChoices.Count;
-        List<StatCard> statOffers = StatCardLibrary.RollOffers(5);
+        List<StatCard> statOffers = StatCardLibrary.RollOffers(statSlotsFull ? 40 : 5);
+        if (statSlotsFull) statOffers.RemoveAll(c => c.Stacks <= 0);
+        if (statOffers.Count > 5) statOffers.RemoveRange(5, statOffers.Count - 5);
         for (int i = 0; i < statOffers.Count; i++)
         {
             StatCard card = statOffers[i];

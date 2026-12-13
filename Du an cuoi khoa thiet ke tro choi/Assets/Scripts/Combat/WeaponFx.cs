@@ -204,6 +204,7 @@ public static class WeaponFx
     /// <summary>Vụ nổ: chớp sáng + 2 vòng sóng + mảnh văng + khói + rung nhẹ.</summary>
     public static void Explosion(Vector2 pos, float radius, Color color, float shake = 0.08f)
     {
+        AudioManager.Instance?.PlaySkill("boom", Mathf.Clamp(0.35f + radius * 0.12f, 0.4f, 0.8f));
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 0.6f, radius * 2.6f, new Color(1f, 0.95f, 0.8f, 0.85f), 0.18f, 24);
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 1.2f, radius * 2.4f, new Color(color.r, color.g, color.b, 0.55f), 0.35f, 23);
         SpecialFxRunner.SpriteFx(Ring, pos, 0f, radius * 0.4f, radius * 2.3f, Color.Lerp(color, Color.white, 0.4f), 0.3f, 25);
@@ -232,6 +233,7 @@ public static class WeaponFx
     /// <summary>Vụ nổ băng: vòng tuyết + mảnh băng văng ra.</summary>
     public static void FrostBurst(Vector2 pos, float radius, Color color)
     {
+        AudioManager.Instance?.PlaySkill("ice", 0.5f);
         SpecialFxRunner.SpriteFx(Glow, pos, 0f, radius * 0.5f, radius * 2.2f, new Color(0.7f, 0.95f, 1f, 0.45f), 0.35f, 22);
         SpecialFxRunner.SpriteFx(Ring, pos, 0f, radius * 0.3f, radius * 2.05f, new Color(0.85f, 1f, 1f, 0.95f), 0.4f, 24);
         Flip("nova", pos, radius * 2.2f, 14f, new Color(0.7f, 0.95f, 1f, 1f), 0f, 25);
@@ -254,6 +256,7 @@ public static class WeaponFx
     public static void Lightning(List<Vector3> pts, Color color, float width = 0.22f, float dur = 0.16f)
     {
         if (pts == null || pts.Count < 2) return;
+        AudioManager.Instance?.PlaySkill("zap", 0.5f);
         List<Vector3> jag = new List<Vector3>(pts.Count * 6);
         for (int i = 0; i < pts.Count - 1; i++)
         {
@@ -284,6 +287,7 @@ public static class WeaponFx
     /// <summary>Vệt chém lưỡi liềm hướng theo dir.</summary>
     public static void Slash(Vector2 origin, Vector2 dir, float reach, Color color)
     {
+        AudioManager.Instance?.PlaySkill("slash", 0.55f);
         float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
         Vector2 c = origin + dir * reach * 0.5f;
         Color edge = Color.Lerp(color, Color.white, 0.35f); edge.a = 0.95f;

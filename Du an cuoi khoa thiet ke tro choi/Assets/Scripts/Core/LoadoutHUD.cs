@@ -1,0 +1,341 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/// <summary>
+/// HUD kiểu Vampire Survivors:
+///  • Góc trái trên: 2 hàng ô — VŨ KHÍ (súng + vũ khí đặc biệt) và CHỈ SỐ (nội tại + thẻ chỉ số), có ô trống
+///    để thấy còn bao nhiêu chỗ; số cấp ở góc ô, viền vàng khi đạt cấp tối đa.
+///  • Góc phải trên: bản đồ nhỏ — người chơi (trắng), rương (vàng), bình máu (đỏ hồng), tinh anh/trùm (đỏ).
+/// Tự bật khi vào màn chơi (có LevelSystem), ẩn bảng "Vũ khí đặc biệt" cũ và hàng trang bị cũ ở cạnh dưới cho gọn.
+/// </summary>
+public class LoadoutHUD : MonoBehaviour
+{
+    public const int StatSlotCap = 6;   // số ô CHỈ SỐ tối đa; đầy rồi thì lên cấp chỉ ra thẻ đã có
+    public const int MaxGuns = 2;        // tối đa 2 khẩu súng chính
+
+    private const float Slot = 42f, Gap = 4f;
+    private RectTransform weaponRow, statRow;
+    private readonly List<SlotView> weaponSlots = new List<SlotView>();
+    private readonly List<SlotView> statSlots = new List<SlotView>();
+    private float refreshTimer, mapTimer;
+
+    private RectTransform mapRoot, mapArea;
+    private RectTransform playerDot, viewFrame;
+    private readonly List<Image> markers = new List<Image>();
+    private const float MapSize = 150f;
+
+    private class SlotView
+    {
+        public Image frame, icon;
+        public TextMeshProUGUI lv;
+        public Image badge;
+    }
+
+    private struct Entry { public Sprite icon; public int lv, max; public Color col; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        SceneManager.sceneLoaded -= OnScene;
+        SceneManager.sceneLoaded += OnScene;
+        OnScene(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+    }
+
+    private static void OnScene(Scene s, LoadSceneMode m)
+    {
+        if (FindFirstObjectByType<LoadoutHUD>() != null) return;
+        if (FindFirstObjectByType<LevelSystem>() == null) return;   // chỉ trong màn chơi
+        new GameObject("LoadoutHUD").AddComponent<LoadoutHUD>();
+    }
+
+    private void Start()
+    {
+        Canvas c = gameObject.AddComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay;
+        c.sortingOrder = 41;
+        CanvasScaler sc = gameObject.AddComponent<CanvasScaler>();
+        sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        sc.referenceResolution = new Vector2(1280f, 720f);
+        sc.matchWidthOrHeight = 0.5f;
+
+        weaponRow = Row("Weapons", new Vector2(12f, -184f));
+        statRow = Row("Stats", new Vector2(12f, -184f - Slot - 8f));
+        BuildMap();
+        HideOldPanels();
+    }
+
+    private RectTransform Row(string n, Vector2 pos)
+    {
+        RectTransform rt = NewRect(n, transform);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = new Vector2(10 * (Slot + Gap), Slot);
+        return rt;
+    }
+
+    private void HideOldPanels()
+    {
+        SpecialSlotsHUD old = FindFirstObjectByType<SpecialSlotsHUD>();
+        if (old != null) old.gameObject.SetActive(false);
+        GameObject gear = GameObject.Find("Top_WeaponsAndPassives_Row");
+        if (gear != null) gear.SetActive(false);
+    }
+
+    private void Update()
+    {
+#if UNITY_EDITOR
+        // Phím thử trong Editor: F9 = mở rương ngay để kiểm tra phần quay
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.f9Key.wasPressedThisFrame && ChestSystem.Instance != null && Time.timeScale > 0f)
+            ChestSystem.Instance.OpenChest();
+#endif
+        refreshTimer -= Time.unscaledDeltaTime;
+        if (refreshTimer <= 0f)
+        {
+            refreshTimer = 0.3f;
+            RefreshSlots();
+            if (Time.frameCount % 20 == 0) HideOldPanels();
+        }
+        mapTimer -= Time.unscaledDeltaTime;
+        if (mapTimer <= 0f) { mapTimer = 0.25f; RefreshMarkers(); }
+        UpdatePlayerDot();
+    }
+
+    // ───────────── Ô vũ khí / chỉ số ─────────────
+    private void RefreshSlots()
+    {
+        List<Entry> w = new List<Entry>();
+        int wCap = 0;
+        WeaponManager wm = WeaponManager.Instance;
+        if (wm != null)
+        {
+            for (int i = 0; i < wm.equippedWeapons.Count; i++)
+            {
+                var a = wm.equippedWeapons[i];
+                if (a == null || a.data == null) continue;
+                w.Add(new Entry { icon = ArtLookup.Try("Weapons", a.data.weaponId), lv = a.currentLevel, max = a.data.maxLevel, col = new Color(1f, 0.85f, 0.4f) });
+            }
+            wCap += CharacterCatalog.UsesStandardWeaponCards ? Mathf.Max(MaxGuns, wm.equippedWeapons.Count) : wm.equippedWeapons.Count;
+        }
+        SpecialWeaponManager sm = SpecialWeaponManager.Instance;
+        if (sm != null)
+        {
+            for (int i = 0; i < sm.equipped.Count; i++)
+            {
+                var a = sm.equipped[i];
+                if (a == null || a.data == null) continue;
+                Sprite ic = a.data.icon != null ? a.data.icon : ArtLookup.Try("SpecialWeapons", a.data.kind.ToString());
+                w.Add(new Entry { icon = ic, lv = a.level, max = a.data.maxLevel, col = a.data.color });
+            }
+            wCap += sm.MaxSlots;
+        }
+
+        List<Entry> s = new List<Entry>();
+        if (wm != null)
+            for (int i = 0; i < wm.equippedPassives.Count; i++)
+            {
+                var p = wm.equippedPassives[i];
+                if (p == null || p.data == null) continue;
+                s.Add(new Entry { icon = ArtLookup.Try("Passives", p.data.passiveId), lv = p.currentLevel, max = p.data.maxLevel, col = new Color(0.6f, 0.9f, 1f) });
+            }
+        List<StatCard> cards = StatCardLibrary.All;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            StatCard c = cards[i];
+            int st = c.Stacks;
+            if (st <= 0) continue;
+            Sprite ic = ArtLookup.Try(c.tag == SignatureUpgrades.Tag ? "Signature" : "Cards", c.id);
+            if (ic == null && CardInfo.TryCard(c.id, out CardInfo.Info ci)) ic = ArtLookup.Get("Cards", c.id, ci.shape);
+            s.Add(new Entry { icon = ic, lv = st, max = c.maxStacks, col = new Color(0.8f, 0.7f, 1f) });
+        }
+
+        Fill(weaponRow, weaponSlots, w, Mathf.Max(wCap, w.Count));
+        Fill(statRow, statSlots, s, Mathf.Max(StatSlotCap, s.Count));
+    }
+
+    private void Fill(RectTransform row, List<SlotView> views, List<Entry> items, int cap)
+    {
+        while (views.Count < cap) views.Add(MakeSlot(row, views.Count));
+        for (int i = 0; i < views.Count; i++)
+        {
+            SlotView v = views[i];
+            bool active = i < cap;
+            v.frame.gameObject.SetActive(active);
+            if (!active) continue;
+            if (i < items.Count)
+            {
+                Entry e = items[i];
+                bool max = e.lv >= e.max;
+                v.icon.enabled = true;
+                v.icon.sprite = e.icon != null ? e.icon : WeaponFx.Glow;
+                v.icon.color = e.icon != null ? Color.white : e.col;
+                v.frame.color = max ? new Color(1f, 0.8f, 0.2f, 1f) : new Color(0.55f, 0.5f, 0.75f, 1f);
+                v.lv.text = max ? "MAX" : e.lv.ToString();
+                v.lv.color = max ? new Color(1f, 0.9f, 0.4f) : Color.white;
+                v.badge.enabled = true;
+            }
+            else
+            {
+                v.icon.enabled = false;
+                v.frame.color = new Color(0.42f, 0.38f, 0.55f, 0.85f);
+                v.lv.text = "";
+                v.badge.enabled = false;
+            }
+        }
+    }
+
+    private SlotView MakeSlot(RectTransform row, int idx)
+    {
+        RectTransform rt = NewRect("Slot" + idx, row);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 0.5f);
+        rt.sizeDelta = new Vector2(Slot, Slot);
+        rt.anchoredPosition = new Vector2(idx * (Slot + Gap), 0f);
+        Image frame = rt.gameObject.AddComponent<Image>();
+        frame.raycastTarget = false;
+        RectTransform inner = NewRect("Bg", rt);
+        inner.anchorMin = Vector2.zero; inner.anchorMax = Vector2.one;
+        inner.offsetMin = new Vector2(2f, 2f); inner.offsetMax = new Vector2(-2f, -2f);
+        Image bg = inner.gameObject.AddComponent<Image>();
+        bg.color = new Color(0.08f, 0.07f, 0.13f, 0.88f); bg.raycastTarget = false;
+        RectTransform ir = NewRect("Icon", rt);
+        ir.anchorMin = Vector2.zero; ir.anchorMax = Vector2.one;
+        ir.offsetMin = new Vector2(4f, 4f); ir.offsetMax = new Vector2(-4f, -4f);
+        Image icon = ir.gameObject.AddComponent<Image>();
+        icon.preserveAspect = true; icon.raycastTarget = false;
+        RectTransform badge = NewRect("LvBadge", rt);
+        badge.anchorMin = badge.anchorMax = badge.pivot = new Vector2(1f, 0f);
+        badge.anchoredPosition = new Vector2(3f, -3f);
+        badge.sizeDelta = new Vector2(24f, 15f);
+        Image bimg = badge.gameObject.AddComponent<Image>();
+        bimg.color = new Color(0f, 0f, 0f, 0.82f); bimg.raycastTarget = false;
+        RectTransform lr = NewRect("Lv", badge);
+        lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one;
+        lr.offsetMin = lr.offsetMax = Vector2.zero;
+        TextMeshProUGUI t = lr.gameObject.AddComponent<TextMeshProUGUI>();
+        t.alignment = TextAlignmentOptions.Center;
+        t.fontSize = 12f; t.raycastTarget = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        UIKit.SetFont(t, UIKit.TitleFont);
+        UIKit.StyleText(t, 0.3f);
+        return new SlotView { frame = frame, icon = icon, lv = t, badge = bimg };
+    }
+
+    // ───────────── Bản đồ nhỏ ─────────────
+    private void BuildMap()
+    {
+        mapRoot = NewRect("Minimap", transform);
+        mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(1f, 1f);
+        mapRoot.anchoredPosition = new Vector2(-12f, -192f);
+        mapRoot.sizeDelta = new Vector2(MapSize + 8f, MapSize + 8f);
+        Image frame = mapRoot.gameObject.AddComponent<Image>();
+        frame.color = new Color(0.85f, 0.65f, 0.25f, 0.95f); frame.raycastTarget = false;
+
+        mapArea = NewRect("Area", mapRoot);
+        mapArea.anchorMin = Vector2.zero; mapArea.anchorMax = Vector2.one;
+        mapArea.offsetMin = new Vector2(4f, 4f); mapArea.offsetMax = new Vector2(-4f, -4f);
+        Image bg = mapArea.gameObject.AddComponent<Image>();
+        bg.color = new Color(0.07f, 0.06f, 0.12f, 0.78f); bg.raycastTarget = false;
+        mapArea.gameObject.AddComponent<RectMask2D>();
+
+        viewFrame = NewRect("View", mapArea);
+        viewFrame.anchorMin = viewFrame.anchorMax = new Vector2(0f, 0f);
+        Image vf = viewFrame.gameObject.AddComponent<Image>();
+        vf.color = new Color(1f, 1f, 1f, 0.1f); vf.raycastTarget = false;
+
+        playerDot = NewRect("Player", mapArea);
+        playerDot.anchorMin = playerDot.anchorMax = new Vector2(0f, 0f);
+        playerDot.sizeDelta = new Vector2(7f, 7f);
+        Image pd = playerDot.gameObject.AddComponent<Image>();
+        pd.color = Color.white; pd.raycastTarget = false;
+    }
+
+    private bool MapBounds(out Vector2 min, out Vector2 size)
+    {
+        min = Vector2.zero; size = Vector2.one;
+        FixedMapManager f = FixedMapManager.Instance;
+        if (f == null) return false;
+        min = f.MinBounds;
+        size = f.MaxBounds - f.MinBounds;
+        return size.x > 1f && size.y > 1f;
+    }
+
+    private Vector2 ToMap(Vector2 world, Vector2 min, Vector2 size)
+    {
+        float s = MapSize;
+        return new Vector2(Mathf.Clamp01((world.x - min.x) / size.x) * s, Mathf.Clamp01((world.y - min.y) / size.y) * s);
+    }
+
+    private void UpdatePlayerDot()
+    {
+        if (playerDot == null || !MapBounds(out Vector2 min, out Vector2 size)) return;
+        GameObject p = GameObject.FindGameObjectWithTag("Player");
+        if (p == null) return;
+        playerDot.anchoredPosition = ToMap(p.transform.position, min, size);
+        float blink = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 8f);
+        playerDot.localScale = Vector3.one * blink * 1.2f;
+        Camera cam = Camera.main;
+        if (cam != null && cam.orthographic)
+        {
+            float h = cam.orthographicSize * 2f, w = h * cam.aspect;
+            viewFrame.sizeDelta = new Vector2(w / size.x * MapSize, h / size.y * MapSize);
+            viewFrame.anchoredPosition = ToMap(cam.transform.position, min, size);
+        }
+    }
+
+    private void RefreshMarkers()
+    {
+        if (!MapBounds(out Vector2 min, out Vector2 size)) return;
+        int used = 0;
+        foreach (TreasureChest c in FindObjectsByType<TreasureChest>(FindObjectsSortMode.None))
+        {
+            if (!c.isActiveAndEnabled) continue;
+            SpriteRenderer sr = c.GetComponent<SpriteRenderer>();
+            if (sr != null && !sr.enabled) continue;
+            Mark(ref used, ToMap(c.transform.position, min, size), new Color(1f, 0.82f, 0.2f), 9f, true);
+        }
+        foreach (HealthPickup h in FindObjectsByType<HealthPickup>(FindObjectsSortMode.None))
+        {
+            if (!h.isActiveAndEnabled) continue;
+            Mark(ref used, ToMap(h.transform.position, min, size), new Color(1f, 0.45f, 0.6f), 6f, false);
+        }
+        foreach (EnemyController e in FindObjectsByType<EnemyController>(FindObjectsSortMode.None))
+        {
+            if (e == null || e.IsDead || !e.IsEliteOrBoss) continue;
+            Mark(ref used, ToMap(e.transform.position, min, size), new Color(1f, 0.2f, 0.25f), e.IsMidBoss ? 11f : 8f, true);
+        }
+        for (int i = used; i < markers.Count; i++) markers[i].enabled = false;
+    }
+
+    private void Mark(ref int used, Vector2 p, Color c, float size, bool pulse)
+    {
+        if (used >= 40) return;
+        Image m;
+        if (used < markers.Count) m = markers[used];
+        else
+        {
+            RectTransform r = NewRect("M", mapArea);
+            r.anchorMin = r.anchorMax = new Vector2(0f, 0f);
+            m = r.gameObject.AddComponent<Image>();
+            m.raycastTarget = false;
+            markers.Add(m);
+        }
+        used++;
+        m.enabled = true;
+        m.sprite = WeaponFx.Glow;
+        m.color = c;
+        float k = pulse ? 1f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f) : 1f;
+        m.rectTransform.sizeDelta = Vector2.one * size * 1.6f * k;
+        m.rectTransform.anchoredPosition = p;
+        playerDot.SetAsLastSibling();
+    }
+
+    private static RectTransform NewRect(string n, Transform parent)
+    {
+        GameObject go = new GameObject(n, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        return go.GetComponent<RectTransform>();
+    }
+}

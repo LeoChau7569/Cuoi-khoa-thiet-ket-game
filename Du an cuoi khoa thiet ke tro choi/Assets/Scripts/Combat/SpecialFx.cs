@@ -85,6 +85,7 @@ public static class SpecialFx
         SpriteRenderer sr = MakeCircle(name, data != null ? data.color : Color.white, diameter, sortingOrder);
         sr.sprite = ShapeFor(data, sr.sprite);
         WeaponFx.Decorate(sr.gameObject, data != null ? data.color : Color.white, diameter * 1.9f);   // quầng sáng + vệt bay
+        AudioManager.Instance?.PlaySkill("whoosh", 0.3f);
         return sr.gameObject;
     }
 

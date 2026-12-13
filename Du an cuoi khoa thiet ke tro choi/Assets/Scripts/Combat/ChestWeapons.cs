@@ -154,17 +154,43 @@ public static class ChestWeaponLibrary
         return null;
     }
 
+    private static readonly Dictionary<string, int> recentOffers = new Dictionary<string, int>();
+
     private static ChestWeaponDef PickFromTier(SpecialWeaponManager mgr, ChestRarity tier)
     {
+        // Chọn có trọng số: vũ khí vừa ra gần đây bị giảm mạnh tỉ lệ (trước đây bậc Hiếm chỉ có 2 món
+        // nên người chơi từ chối đổi thì gần như lần nào cũng ra lại Dơi Huyết)
         List<ChestWeaponDef> pool = new List<ChestWeaponDef>();
+        List<float> w = new List<float>();
+        float total = 0f;
         for (int i = 0; i < All.Count; i++)
         {
             ChestWeaponDef d = All[i];
             if (d.rarity != tier) continue;
             if (!mgr.CanReceiveChestWeapon(d.data)) continue;
-            pool.Add(d);
+            recentOffers.TryGetValue(d.id, out int seen);
+            float weight = 1f / (1f + seen * 2.5f);
+            if (mgr.GetLevel(d.data) > 0) weight *= 1.6f;   // ưu tiên nâng cấp món đã có
+            pool.Add(d); w.Add(weight); total += weight;
         }
-        return pool.Count > 0 ? pool[Random.Range(0, pool.Count)] : null;
+        if (pool.Count == 0) return null;
+        float r = Random.Range(0f, total);
+        for (int i = 0; i < pool.Count; i++)
+        {
+            r -= w[i];
+            if (r <= 0f) return Remember(pool[i]);
+        }
+        return Remember(pool[pool.Count - 1]);
+    }
+
+    private static ChestWeaponDef Remember(ChestWeaponDef d)
+    {
+        // giảm dần "trí nhớ" của các món khác, tăng của món vừa ra
+        List<string> keys = new List<string>(recentOffers.Keys);
+        foreach (string k in keys) recentOffers[k] = Mathf.Max(0, recentOffers[k] - 1);
+        recentOffers.TryGetValue(d.id, out int n);
+        recentOffers[d.id] = n + 2;
+        return d;
     }
 
     /// <summary>
@@ -175,7 +201,7 @@ public static class ChestWeaponLibrary
     {
         if (mgr == null) return null;
 
-        float wRare = 55f, wVery = 33f, wEpic = 12f + roundsWithoutEpic * 4f;
+        float wRare = 45f, wVery = 38f, wEpic = 17f + roundsWithoutEpic * 5f;
         float roll = Random.Range(0f, wRare + wVery + wEpic);
         ChestRarity first = roll < wRare ? ChestRarity.Rare : (roll < wRare + wVery ? ChestRarity.VeryRare : ChestRarity.Epic);
 

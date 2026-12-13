@@ -36,6 +36,7 @@ public class SpecialFxRunner : MonoBehaviour
     /// <summary>Vòng nổ từ startDiameter đến endDiameter rồi mờ dần (kèm quầng sáng và hạt văng).</summary>
     public static void Flash(Vector2 pos, Color color, float startDiameter, float endDiameter, float duration)
     {
+        if (endDiameter > 1.5f) AudioManager.Instance?.PlaySkill("magic", 0.35f);
         Color glowCol = color; glowCol.a = Mathf.Min(1f, color.a * 0.7f);
         Instance.Add(WeaponFx.Glow, pos, 0f, glowCol, startDiameter, endDiameter * 1.1f, 0f, 0f, duration * 0.8f, false, true, 22);
         Color ringCol = Color.Lerp(color, Color.white, 0.35f); ringCol.a = Mathf.Min(1f, color.a + 0.3f);
@@ -62,6 +63,7 @@ public class SpecialFxRunner : MonoBehaviour
         Vector2 d = b - a;
         float len = d.magnitude;
         if (len < 0.01f) return;
+        AudioManager.Instance?.PlaySkill("whoosh", 0.45f);
         float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
         Vector2 mid = (a + b) * 0.5f;
         Instance.Add(WeaponFx.Beam, mid, ang, color, 0f, 0f, len * 1.08f, width * 1.6f, duration, true, false, 22);

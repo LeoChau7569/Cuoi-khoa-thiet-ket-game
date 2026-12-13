@@ -736,7 +736,8 @@ public class StatsHUD : MonoBehaviour
             aTmp.fontStyle = FontStyles.Bold;
             aTmp.color = PixelArtUITheme.TextCream;
             aTmp.alignment = TextAlignmentOptions.Center;
-            aTmp.outlineWidth = 0.22f;
+            UIKit.SetFont(aTmp, UIKit.TitleFont);
+            if (aTmp.font != null && aTmp.fontSharedMaterial != null) aTmp.outlineWidth = 0.22f;
             aTmp.outlineColor = Color.black;
         }
 
@@ -756,7 +757,8 @@ public class StatsHUD : MonoBehaviour
             tmp.fontStyle = FontStyles.Bold;
             tmp.color = PixelArtUITheme.GoldHighlight;
             tmp.alignment = TextAlignmentOptions.BottomRight;
-            tmp.outlineWidth = 0.26f;
+            UIKit.SetFont(tmp, UIKit.TitleFont);
+            if (tmp.font != null && tmp.fontSharedMaterial != null) tmp.outlineWidth = 0.26f;
             tmp.outlineColor = Color.black;
         }
     }

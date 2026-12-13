@@ -353,6 +353,54 @@ public class AudioManager : MonoBehaviour
     public void PlayShootCannon() => PlayGameplaySfx("shoot_cannon", shootCannonClip, AudioChannel.Weapons, weaponsGroup, 0.06f, 0.80f, Random.Range(0.95f, 1.03f));
 
     // ── D. ENEMIES ──────────────────────────────────────────────
+    /// <summary>Âm thanh kỹ năng: slash, whoosh, zap, boom, ice, magic, burn.</summary>
+    public void PlaySkill(string key, float gain = 0.55f)
+    {
+        PlayGameplaySfx("sk_" + key, null, AudioChannel.Weapons, weaponsGroup, key == "boom" ? 0.09f : 0.06f, gain, Random.Range(0.92f, 1.08f));
+    }
+
+    private AudioClip CreateNoiseSweepClip(string clipName, float duration, float f0, float f1, float amp, float attack)
+    {
+        // nhiễu lọc thông thấp có tần số cắt quét từ f0 -> f1, đường bao lên nhanh rồi tắt dần
+        int sr = 22050, n = Mathf.Max(64, Mathf.CeilToInt(sr * duration));
+        float[] d = new float[n];
+        System.Random rng = new System.Random(clipName.GetHashCode());
+        float y = 0f, y2 = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float fc = Mathf.Lerp(f0, f1, t);
+            float a = Mathf.Clamp01(2f * Mathf.PI * fc / sr);
+            float x = (float)(rng.NextDouble() * 2.0 - 1.0);
+            y += a * (x - y); y2 += a * (y - y2);
+            float env = t < attack ? t / Mathf.Max(0.001f, attack) : Mathf.Pow(1f - (t - attack) / (1f - attack), 2f);
+            d[i] = y2 * env * amp * 2.2f;
+        }
+        AudioClip c = AudioClip.Create(clipName, n, 1, sr, false);
+        c.SetData(d, 0);
+        return c;
+    }
+
+    private AudioClip CreateZapClip(string clipName, float duration, float amp)
+    {
+        int sr = 22050, n = Mathf.CeilToInt(sr * duration);
+        float[] d = new float[n];
+        System.Random rng = new System.Random(clipName.GetHashCode());
+        float ph = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float f = 1800f * (1f - t) + 300f + (float)rng.NextDouble() * 900f;   // tần số nhảy loạn = tia điện
+            ph += 2f * Mathf.PI * f / sr;
+            float sq = Mathf.Sin(ph) > 0f ? 1f : -1f;
+            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+            d[i] = Mathf.Lerp(sq, noise, 0.35f) * (1f - t) * (1f - t) * amp;
+        }
+        AudioClip c = AudioClip.Create(clipName, n, 1, sr, false);
+        c.SetData(d, 0);
+        return c;
+    }
+
     public void PlayHitEnemy() => PlayGameplaySfx("hit", hitEnemyClip, AudioChannel.Enemies, enemiesGroup, 0.05f, 0.32f, Random.Range(0.90f, 1.15f));
     public void PlayEnemyDie(bool isEliteOrBoss)
     {
@@ -587,6 +635,15 @@ public class AudioManager : MonoBehaviour
         synthClips["ui_back"] = CreateSweepClip("ui_back", 0.05f, 640f, 420f, 0.32f, false);
         synthClips["ui_trans"] = CreateSweepClip("ui_trans", 0.14f, 320f, 640f, 0.25f, true);
         synthClips["bgm"] = CreateLoopingBasslineClip("bgm", 3.2f);
+
+        // ── Âm thanh kỹ năng / vũ khí đặc biệt (tự tổng hợp, không cần file) ──
+        synthClips["sk_slash"] = CreateNoiseSweepClip("sk_slash", 0.16f, 5200f, 900f, 0.42f, 0.15f);
+        synthClips["sk_whoosh"] = CreateNoiseSweepClip("sk_whoosh", 0.2f, 1400f, 3200f, 0.26f, 0.45f);
+        synthClips["sk_zap"] = CreateZapClip("sk_zap", 0.18f, 0.38f);
+        synthClips["sk_boom"] = CreateNoiseSweepClip("sk_boom", 0.45f, 900f, 60f, 0.62f, 0.05f);
+        synthClips["sk_ice"] = CreateArpeggioClip("sk_ice", new[] { 1567.98f, 2093f, 2637f }, 0.045f, 0.3f);
+        synthClips["sk_magic"] = CreateArpeggioClip("sk_magic", new[] { 659.25f, 987.77f, 1318.5f }, 0.05f, 0.26f);
+        synthClips["sk_burn"] = CreateNoiseSweepClip("sk_burn", 0.3f, 700f, 1800f, 0.3f, 0.3f);
     }
 
     private AudioClip CreateSweepClip(string clipName, float duration, float startFreq, float endFreq, float amp, bool addNoise)

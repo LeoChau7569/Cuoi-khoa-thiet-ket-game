@@ -386,7 +386,8 @@ public class SpecialWeaponManager : MonoBehaviour
         PlayerStats s = PlayerStats.Instance;
         float bonus = s != null ? s.bonusDamage * bonusDamageShare : 0f;
         float mult = s != null ? s.damageMultiplier : 1f;
-        return (d.DamageAtLevel(lv) + bonus) * mult;
+        float maxBonus = lv >= d.maxLevel ? 1.3f : 1f;   // đạt cấp tối đa: mạnh vượt trội (+30%)
+        return (d.DamageAtLevel(lv) + bonus) * mult * maxBonus;
     }
 
     /// <summary>Bán kính/tầm/độ dài đã nhân Vùng Ảnh Hưởng (areaMultiplier).</summary>

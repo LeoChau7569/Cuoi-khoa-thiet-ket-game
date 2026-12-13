@@ -331,12 +331,8 @@ public class ChestSystem : MonoBehaviour
 
     private void ContinueOpenChest(bool skipArcanaRoll)
     {
-        if (chestPanel != null)
-        {
-            BuildConveyorSlotUI();
-            chestPanel.transform.SetAsLastSibling();
-            chestPanel.SetActive(true);
-        }
+        // Băng chuyền chỉ số cũ hay hiện ô trống (thẻ bị che/thiếu icon) => dùng bảng phần thưởng mới, rõ ràng
+        if (chestPanel != null) chestPanel.SetActive(false);
         if (closeChestButton != null) closeChestButton.gameObject.SetActive(false);
         if (sunburstRaysObj != null) Destroy(sunburstRaysObj);
         ClearChildren(multiItemRow);
@@ -383,7 +379,30 @@ public class ChestSystem : MonoBehaviour
             }
         }
 
-        if (possibleRewards != null && possibleRewards.Count > 0)
+        // Kiểu Vampire Survivors: rương nâng cấp ngẫu nhiên đồ đang có (chưa tối đa). Hết đồ để nâng thì mới cộng chỉ số.
+        int upgraded = UpgradeOwnedItems(itemCount, finalRewards);
+        itemCount -= upgraded;
+        if (itemCount > 0 && (possibleRewards == null || possibleRewards.Count == 0))
+        {
+            UpgradeType[] types = { UpgradeType.DamageUp, UpgradeType.FireRateUp, UpgradeType.MoveSpeedUp };
+            string[] labels = { "Sát Thương +", "Tốc Bắn +", "Tốc Chạy +" };
+            string[] cardIds = { "dmg", "firerate", "speed" };
+            for (int i = 0; i < itemCount; i++)
+            {
+                int k = Random.Range(0, types.Length);
+                PlayerStats.Instance?.ApplyUpgrade(types[k], 0f);
+                finalRewards.Add(new ChestReward
+                {
+                    itemName = labels[k],
+                    itemIcon = ArtLookup.Try("Cards", cardIds[k]) ?? defaultItemIcon,
+                    rarity = ItemRarity.Rare,
+                    upgradeEffect = types[k]
+                });
+            }
+            itemCount = 0;
+        }
+
+        if (itemCount > 0 && possibleRewards != null && possibleRewards.Count > 0)
         {
             for (int i = 0; i < itemCount; i++)
             {
@@ -409,7 +428,84 @@ public class ChestSystem : MonoBehaviour
             }
         }
 
-        StartCoroutine(PlayConveyorNearMissRoutine(finalRewards, didEvolve));
+        if (finalRewards.Count == 0) { CloseChestUI(); return; }
+        Transform root = null;
+        Canvas cv = chestPanel != null ? chestPanel.GetComponentInParent<Canvas>(true) : null;
+        if (cv != null) root = cv.rootCanvas.transform;
+        else { Canvas any = FindFirstObjectByType<Canvas>(); if (any != null) root = any.rootCanvas.transform; }
+        if (root == null) { CloseChestUI(); return; }
+
+        if (didEvolve) AudioManager.Instance?.PlayEvolution();
+        else AudioManager.Instance?.PlayRouletteResult(finalRewards.Count > 1);
+        List<string> names = new List<string>();
+        List<Color> cols = new List<Color>();
+        List<Sprite> icons = new List<Sprite>();
+        for (int i = 0; i < finalRewards.Count; i++)
+        {
+            names.Add(FormatRewardName(finalRewards[i]));
+            cols.Add(GetRarityColor(finalRewards[i].rarity));
+            icons.Add(finalRewards[i].itemIcon != null ? finalRewards[i].itemIcon : defaultItemIcon);
+        }
+        StartCoroutine(ChestRewardSummaryUI.Play(root, names, icons, cols, CloseChestUI));
+    }
+
+    /// <summary>Nâng cấp ngẫu nhiên tối đa 'count' món đang sở hữu chưa tối đa; trả về số món đã nâng.</summary>
+    private int UpgradeOwnedItems(int count, List<ChestReward> outRewards)
+    {
+        int done = 0;
+        for (int n = 0; n < count; n++)
+        {
+            List<System.Action> acts = new List<System.Action>();
+            List<string> names = new List<string>();
+            List<Sprite> icons = new List<Sprite>();
+            SpecialWeaponManager sm = SpecialWeaponManager.Instance;
+            if (sm != null)
+                foreach (var e in sm.equipped)
+                    if (e != null && e.data != null && e.level < e.data.maxLevel)
+                    {
+                        SpecialWeaponData d = e.data; int lv = e.level + 1;
+                        acts.Add(() => sm.AddOrUpgrade(d)); names.Add($"{d.weaponName} → Lv.{lv}");
+                        icons.Add(d.icon != null ? d.icon : ArtLookup.Try("SpecialWeapons", d.kind.ToString()));
+                    }
+            WeaponManager wm = WeaponManager.Instance;
+            if (wm != null)
+            {
+                foreach (var w in wm.equippedWeapons)
+                    if (w != null && w.data != null && w.currentLevel < w.data.maxLevel)
+                    {
+                        WeaponData d = w.data; int lv = w.currentLevel + 1;
+                        acts.Add(() => wm.AddOrUpgradeWeapon(d)); names.Add($"{d.weaponName} → Lv.{lv}");
+                        icons.Add(ArtLookup.Try("Weapons", d.weaponId));
+                    }
+                foreach (var p in wm.equippedPassives)
+                    if (p != null && p.data != null && p.currentLevel < p.data.maxLevel)
+                    {
+                        PassiveData d = p.data; int lv = p.currentLevel + 1;
+                        acts.Add(() => wm.AddOrUpgradePassive(d)); names.Add($"{d.passiveName} → Lv.{lv}");
+                        icons.Add(ArtLookup.Try("Passives", d.passiveId));
+                    }
+            }
+            foreach (StatCard c in StatCardLibrary.All)
+            {
+                int st = c.Stacks;
+                if (st <= 0 || st >= c.maxStacks) continue;
+                if (c.isAvailable != null && !c.isAvailable()) continue;
+                StatCard cc = c;
+                acts.Add(() => cc.Apply()); names.Add($"{c.Title} → Lv.{st + 1}");
+                icons.Add(ArtLookup.Try(c.tag == SignatureUpgrades.Tag ? "Signature" : "Cards", c.id));
+            }
+            if (acts.Count == 0) break;
+            int k = Random.Range(0, acts.Count);
+            try { acts[k](); } catch (System.Exception ex) { Debug.LogWarning("[Chest] nâng cấp lỗi: " + ex.Message); continue; }
+            outRewards.Add(new ChestReward
+            {
+                itemName = names[k],
+                itemIcon = icons[k] != null ? icons[k] : defaultItemIcon,
+                rarity = n == 0 ? ItemRarity.Epic : ItemRarity.Rare
+            });
+            done++;
+        }
+        return done;
     }
 
     private ArcanaCardConfig PickArcanaFromDeck()
