@@ -30,7 +30,7 @@ public static class WeaponSwapUI
              "Vũ khí được chọn sẽ bị bỏ và mất cấp. " + incoming.displayName + " bắt đầu từ cấp 1.", new Color(0.85f, 0.88f, 0.95f));
 
         // Thẻ vũ khí mới (làm nổi)
-        Card(root, new Vector2(0f, 60f), incoming.data.color, incoming.displayName, "MỚI", true, null);
+        Card(root, new Vector2(0f, 60f), incoming.data.color, incoming.Icon, incoming.displayName, "MỚI", true, null);
 
         // Các vũ khí có thể đổi (chỉ vũ khí thường)
         var list = new System.Collections.Generic.List<SpecialWeaponManager.ActiveSpecial>();
@@ -42,7 +42,8 @@ public static class WeaponSwapUI
         {
             var a = list[i];
             float x = -total * 0.5f + CardW * 0.5f + i * (CardW + Gap);
-            Card(root, new Vector2(x, -130f), a.data.color,
+            Sprite icon = a.data.icon != null ? a.data.icon : ArtLookup.Try("SpecialWeapons", a.data.kind.ToString());
+            Card(root, new Vector2(x, -130f), a.data.color, icon,
                  string.IsNullOrEmpty(a.data.weaponName) ? a.data.kind.ToString() : a.data.weaponName,
                  "Lv " + a.level, false, () =>
                  {
@@ -66,7 +67,7 @@ public static class WeaponSwapUI
         onDone?.Invoke(accepted);
     }
 
-    private static void Card(RectTransform parent, Vector2 pos, Color col, string name, string tag, bool highlight, Action onClick)
+    private static void Card(RectTransform parent, Vector2 pos, Color col, Sprite iconSprite, string name, string tag, bool highlight, Action onClick)
     {
         Color frame = highlight ? new Color(1f, 0.78f, 0.25f, 1f) : new Color(col.r * 0.6f, col.g * 0.6f, col.b * 0.6f, 0.95f);
         RectTransform rt = NewRect("Card_" + name, parent);
@@ -83,11 +84,22 @@ public static class WeaponSwapUI
         bg.color = new Color(0.1f, 0.11f, 0.15f, 0.97f);
         bg.raycastTarget = false;
 
+        // quầng sáng màu vũ khí sau icon
+        RectTransform halo = NewRect("Halo", rt);
+        halo.anchorMin = halo.anchorMax = new Vector2(0.5f, 0.64f);
+        halo.sizeDelta = new Vector2(110f, 110f);
+        Image hi = halo.gameObject.AddComponent<Image>();
+        hi.sprite = WeaponFx.Glow; hi.color = new Color(col.r, col.g, col.b, highlight ? 0.75f : 0.5f); hi.raycastTarget = false;
+
         RectTransform icon = NewRect("Icon", rt);
-        icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0.62f);
-        icon.sizeDelta = new Vector2(54f, 54f);
+        icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0.64f);
+        icon.sizeDelta = new Vector2(72f, 72f);
         Image ic = icon.gameObject.AddComponent<Image>();
-        ic.sprite = SpecialFx.Circle; ic.color = col; ic.raycastTarget = false;
+        bool hasArt = iconSprite != null;
+        ic.sprite = hasArt ? iconSprite : SpecialFx.Circle;
+        ic.color = hasArt ? Color.white : col;
+        ic.preserveAspect = true;
+        ic.raycastTarget = false;
 
         Text(rt, "Name", new Vector2(0f, -34f), new Vector2(CardW - 10f, 40f), 17f, name, Color.white);
         Text(rt, "Tag", new Vector2(0f, -62f), new Vector2(CardW - 10f, 26f), 16f, tag,
@@ -129,6 +141,9 @@ public static class WeaponSwapUI
         t.alignment = TextAlignmentOptions.Center;
         t.textWrappingMode = TextWrappingModes.Normal;
         t.raycastTarget = false;
+        bool title = fontSize >= 30f;
+        UIKit.SetFont(t, title ? UIKit.TitleFont : UIKit.BodyFont);
+        UIKit.StyleText(t, title ? 0.25f : 0.18f);
     }
 
     private static RectTransform NewRect(string name, Transform parent)

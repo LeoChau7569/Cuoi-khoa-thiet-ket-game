@@ -488,6 +488,7 @@ public class SpecialWeaponManager : MonoBehaviour
 
         ElementalReactions.Run(e, dmg);
 
+        WeaponFx.Impact(pos, element, new Color(1f, 0.92f, 0.6f));   // tia lửa khi trúng (có giới hạn số lần/giây)
         e.TakeDamage(dmg);
         SignatureUpgrades.OnPlayerHit(e, dmg);
 

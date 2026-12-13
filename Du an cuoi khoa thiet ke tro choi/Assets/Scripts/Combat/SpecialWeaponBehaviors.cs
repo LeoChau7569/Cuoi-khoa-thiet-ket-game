@@ -292,11 +292,8 @@ public class ChainLightningBehavior : SpecialBehavior
             current = best;
         }
 
-        line.positionCount = points.Count;
-        for (int i = 0; i < points.Count; i++)
-            line.SetPosition(i, points[i]);
-        line.enabled = true;
-        flashTimer = 0.14f;
+        // Tia sét răng cưa 2 lớp + chớp sáng ở mỗi quái bị trúng
+        WeaponFx.Lightning(points, Color.Lerp(data.color, new Color(1f, 0.95f, 0.45f), 0.35f), 0.26f, 0.18f);
         return true;
     }
 
@@ -320,7 +317,16 @@ public class DamageAuraBehavior : SpecialBehavior
     {
         Color c = data.color; c.a = 0.18f;
         visual = SpecialFx.MakeCircle("DamageAura", c, 1f, -5);
+        visual.sprite = WeaponFx.Glow;
+        GameObject r = new GameObject("AuraRing");
+        r.transform.SetParent(visual.transform, false);
+        ring = r.AddComponent<SpriteRenderer>();
+        ring.sprite = WeaponFx.Ring;
+        ring.sortingOrder = -4;
     }
+
+    private SpriteRenderer ring;
+    private float emberTimer;
 
     public override void Tick(float dt)
     {
@@ -330,12 +336,28 @@ public class DamageAuraBehavior : SpecialBehavior
         visual.transform.position = new Vector3(center.x, center.y, 0f);
         visual.transform.localScale = Vector3.one * (radius * 2f);
         Color c = data.color;
-        c.a = 0.14f + 0.06f * Mathf.Sin(Time.time * 4f);
+        c.a = 0.28f + 0.08f * Mathf.Sin(Time.time * 4f);
         visual.color = c;
+        if (ring != null)
+        {
+            ring.transform.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.time * 6f));
+            Color rc = Color.Lerp(data.color, Color.white, 0.3f); rc.a = 0.55f + 0.2f * Mathf.Sin(Time.time * 5f);
+            ring.color = rc;
+        }
+        // tàn lửa bay lên trong vùng hào quang
+        emberTimer -= dt;
+        if (emberTimer <= 0f && CombatVFX.Instance != null)
+        {
+            emberTimer = 0.06f;
+            Vector2 p = center + Random.insideUnitCircle * radius;
+            CombatVFX.Instance.Emit(p, new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.8f, 1.6f)), Random.Range(0.4f, 0.7f), 2,
+                Random.value < 0.5f ? data.color : new Color(1f, 0.85f, 0.35f), 1f, new Vector2(0f, 1f), 3);
+        }
 
         tickTimer -= dt;
         if (tickTimer > 0f) return;
         tickTimer = 0.5f;
+        SpecialFxRunner.SpriteFx(WeaponFx.Ring, center, 0f, radius * 1.2f, radius * 2.05f, new Color(data.color.r, data.color.g, data.color.b, 0.5f), 0.35f, -3);
 
         float dmg = mgr.ScaledDamage(data, level);
         int n = EnemySwarmManager.QueryEnemiesInRadius(center, radius, buf);
@@ -364,6 +386,8 @@ public class MeteorBehavior : SpecialBehavior
         public float timer;
         public bool exploded;
         public SpriteRenderer marker;
+        public Transform rock;
+        public Vector2 from;
     }
 
     private const float FallDelay = 0.8f;
@@ -393,14 +417,24 @@ public class MeteorBehavior : SpecialBehavior
             if (!s.exploded)
             {
                 float t = 1f - Mathf.Clamp01(s.timer / FallDelay);
-                Color c = data.color; c.a = 0.12f + 0.25f * t;
+                Color c = data.color; c.a = 0.35f + 0.5f * t * (0.6f + 0.4f * Mathf.Sin(Time.time * 30f));
                 s.marker.color = c;
+                s.marker.transform.localScale = Vector3.one * radius * 2f * (1.15f - 0.15f * t);
+                if (s.rock != null)
+                {
+                    float e = t * t;   // rơi nhanh dần
+                    Vector2 rp = Vector2.Lerp(s.from, s.pos, e);
+                    s.rock.position = new Vector3(rp.x, rp.y, 0f);
+                    s.rock.localScale = Vector3.one * Mathf.Lerp(0.6f, 1.1f, t);
+                }
 
                 if (s.timer <= 0f)
                 {
                     s.exploded = true;
                     s.timer = FlashTime;
                     s.marker.color = new Color(1f, 0.85f, 0.4f, 0.8f);
+                    if (s.rock != null) Object.Destroy(s.rock.gameObject);
+                    WeaponFx.Explosion(s.pos, radius, new Color(1f, 0.45f, 0.1f), 0.1f);
 
                     float dmg = mgr.ScaledDamage(data, level);
                     int n = EnemySwarmManager.QueryEnemiesInRadius(s.pos, radius, buf);
@@ -443,8 +477,17 @@ public class MeteorBehavior : SpecialBehavior
 
             Vector2 pos = e.transform.position;
             SpriteRenderer marker = SpecialFx.MakeCircle("MeteorMarker", data.color, radius * 2f, -4);
+            marker.sprite = WeaponFx.Ring;   // vòng cảnh báo đỏ nhấp nháy dưới đất
             marker.transform.position = new Vector3(pos.x, pos.y, 0f);
-            strikes.Add(new Strike { pos = pos, timer = FallDelay, marker = marker });
+
+            // Thiên thạch rơi chéo từ trên trời xuống, kéo theo vệt lửa
+            Vector2 from = pos + new Vector2(-2.2f, 7f);
+            GameObject rock = SpecialFx.Spawn(data, "MeteorRock", 0.8f, 26);
+            rock.transform.position = new Vector3(from.x, from.y, 0f);
+            Vector2 fall = pos - from;
+            rock.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(fall.y, fall.x) * Mathf.Rad2Deg);
+            if (rock.TryGetComponent(out FxTrail tr)) tr.SetColor(new Color(1f, 0.55f, 0.15f));
+            strikes.Add(new Strike { pos = pos, timer = FallDelay, marker = marker, rock = rock.transform, from = from });
         }
         return true;
     }
@@ -452,7 +495,10 @@ public class MeteorBehavior : SpecialBehavior
     public override void Dispose()
     {
         for (int i = 0; i < strikes.Count; i++)
+        {
             if (strikes[i].marker != null) Object.Destroy(strikes[i].marker.gameObject);
+            if (strikes[i].rock != null) Object.Destroy(strikes[i].rock.gameObject);
+        }
         strikes.Clear();
     }
 }
@@ -477,7 +523,7 @@ public class FrostNovaBehavior : SpecialBehavior
         int n = EnemySwarmManager.QueryEnemiesInRadius(center, radius, buf);
         if (n == 0) { timer = 0.3f; return; }
 
-        SpecialFxRunner.Flash(center, new Color(data.color.r, data.color.g, data.color.b, 0.45f), 0.6f, radius * 2f, 0.4f);
+        WeaponFx.FrostBurst(center, radius, data.color);
 
         float dmg = mgr.ScaledDamage(data, level);
         for (int i = 0; i < n; i++)
@@ -659,7 +705,7 @@ public class MineBehavior : SpecialBehavior
             int trig = EnemySwarmManager.QueryEnemiesInRadius(m.pos, 0.9f, buf);
             if (trig == 0) continue;
 
-            SpecialFxRunner.Flash(m.pos, new Color(1f, 0.8f, 0.4f, 0.8f), 0.5f, blast * 2f, 0.25f);
+            WeaponFx.Explosion(m.pos, blast, VisualColor(), 0.06f);
             int n = EnemySwarmManager.QueryEnemiesInRadius(m.pos, blast, buf);
             for (int j = 0; j < n; j++)
             {
@@ -742,7 +788,9 @@ public class LanceBehavior : SpecialBehavior
                 }
             }
 
-            SpecialFxRunner.FlashLine(origin, origin + dir * length, 0.5f, tint, 0.18f);
+            SpecialFxRunner.FlashLine(origin, origin + dir * length, 0.5f, tint, 0.2f);
+            SpecialFxRunner.SpriteFx(WeaponFx.Spark, origin + dir * length, 0f, 0.4f, 1.1f, Color.white, 0.16f, 26);
+            SpecialFxRunner.SpriteFx(WeaponFx.Glow, origin + dir * 0.4f, 0f, 0.5f, 1.2f, tint, 0.14f, 25);
         }
         return true;
     }
@@ -775,7 +823,8 @@ public class FireTrailBehavior : SpecialBehavior
         dropTimer -= dt;
         if (dropTimer <= 0f && zones.Count < 60 && (p - lastPos).sqrMagnitude > 0.7f * 0.7f)
         {
-            SpriteRenderer sr = SpecialFx.MakeCircle("FireTrail", data.color, radius * 2f, -6);
+            SpriteRenderer sr = SpecialFx.MakeCircle("FireTrail", data.color, radius * 2.4f, -6);
+            sr.sprite = WeaponFx.Glow;
             sr.transform.position = new Vector3(p.x, p.y, 0f);
             zones.Add(new Zone { pos = p, life = lifeTime, maxLife = lifeTime, tick = 0.1f, sr = sr });
             lastPos = p;
@@ -794,8 +843,13 @@ public class FireTrailBehavior : SpecialBehavior
                 continue;
             }
 
-            Color c = data.color; c.a = 0.4f * Mathf.Clamp01(z.life / z.maxLife);
+            float lifeK = Mathf.Clamp01(z.life / z.maxLife);
+            Color c = data.color; c.a = 0.6f * lifeK * (0.85f + 0.15f * Mathf.Sin(Time.time * 12f + i));
             z.sr.color = c;
+            // ngọn lửa nhỏ bốc lên từ vệt cháy
+            if (CombatVFX.Instance != null && Random.value < 0.25f * lifeK)
+                CombatVFX.Instance.Emit(z.pos + Random.insideUnitCircle * radius * 0.7f, new Vector2(Random.Range(-0.2f, 0.2f), Random.Range(1.2f, 2.2f)),
+                    Random.Range(0.3f, 0.5f), Random.Range(2, 4), Random.value < 0.5f ? data.color : new Color(1f, 0.85f, 0.3f), 1f, new Vector2(0f, 2f), 4);
 
             z.tick -= dt;
             if (z.tick > 0f) continue;
@@ -872,7 +926,7 @@ public class SlashBehavior : SpecialBehavior
             }
 
             // Hình nhát chém: elip dài theo hướng chém
-            SpecialFxRunner.FlashLine(origin + dir * (reach * 0.2f), origin + dir * reach, reach * 0.75f, tint, 0.16f);
+            WeaponFx.Slash(origin, dir, reach, tint);
         }
 
         timer = Cooldown;

@@ -19,6 +19,9 @@ public static class UIKitFontBuilder
         { "PaytoneOne-Regular.ttf", "PaytoneOne SDF" },
         { "Tiny5-Regular.ttf", "PixelTitle SDF" },
         { "VT323-Regular.ttf", "PixelBody SDF" },
+        // Font chính hiện tại: dấu tiếng Việt rõ ràng, dễ đọc ở mọi cỡ chữ
+        { "Baloo2-ExtraBold.ttf", "GameTitle SDF" },
+        { "BeVietnamPro-Bold.ttf", "GameBody SDF" },
     };
     public const string AssetPath = Dir + "PaytoneOne SDF.asset";
 

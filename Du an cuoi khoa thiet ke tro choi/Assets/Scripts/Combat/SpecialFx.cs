@@ -79,10 +79,12 @@ public static class SpecialFx
         {
             GameObject inst = Object.Instantiate(data.visualPrefab);
             inst.name = name;
+            WeaponFx.Decorate(inst, data.color, diameter * 1.9f);
             return inst;
         }
         SpriteRenderer sr = MakeCircle(name, data != null ? data.color : Color.white, diameter, sortingOrder);
         sr.sprite = ShapeFor(data, sr.sprite);
+        WeaponFx.Decorate(sr.gameObject, data != null ? data.color : Color.white, diameter * 1.9f);   // quầng sáng + vệt bay
         return sr.gameObject;
     }
 

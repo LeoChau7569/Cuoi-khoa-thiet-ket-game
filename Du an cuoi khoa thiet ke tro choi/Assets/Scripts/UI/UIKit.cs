@@ -70,8 +70,11 @@ public static class UIKit
         // Không tạo font động lúc chạy: trên Unity 6.3 cách đó làm chữ hiện thành ký tự rác.
         // Ưu tiên font pixel (Tiny5 cho tiêu đề, VT323 cho nội dung); thiếu thì dùng PaytoneOne
         TMP_FontAsset paytone = Resources.Load<TMP_FontAsset>(Root + "Fonts/PaytoneOne SDF");
-        titleFont = Resources.Load<TMP_FontAsset>(Root + "Fonts/PixelTitle SDF") ?? paytone;
-        bodyFont = Resources.Load<TMP_FontAsset>(Root + "Fonts/PixelBody SDF") ?? titleFont;
+        // Font pixel cũ (Tiny5/VT323) vẽ dấu tiếng Việt bị chồng, khó đọc => ưu tiên Baloo 2 (tiêu đề) + Be Vietnam Pro (nội dung)
+        titleFont = Resources.Load<TMP_FontAsset>(Root + "Fonts/GameTitle SDF")
+                    ?? Resources.Load<TMP_FontAsset>(Root + "Fonts/PixelTitle SDF") ?? paytone;
+        bodyFont = Resources.Load<TMP_FontAsset>(Root + "Fonts/GameBody SDF")
+                   ?? Resources.Load<TMP_FontAsset>(Root + "Fonts/PixelBody SDF") ?? titleFont;
         if (titleFont == null)
             Debug.LogWarning("[UIKit] Chưa có font asset. Vào Tools > UIKit > Rebuild Font trong Editor.");
         if (bodyFont != null && bodyFont != titleFont && bodyFont.name.StartsWith("PixelBody")) BodySizeScale = 1.3f;
