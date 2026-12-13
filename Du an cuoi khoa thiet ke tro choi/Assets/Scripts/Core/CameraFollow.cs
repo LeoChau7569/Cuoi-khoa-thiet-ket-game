@@ -21,6 +21,8 @@ public class CameraFollow : MonoBehaviour
         {
             // Đổi màu nền mặc định của Camera từ xanh dương sang màu xanh rêu đồng bộ bãi cỏ
             cam.backgroundColor = new Color(0.36f, 0.44f, 0.14f, 1f);
+            // Nhìn xa hơn một chút (6 -> 7) để thấy quái/đòn đánh đến sớm, dễ né như Vampire Survivors
+            if (cam.orthographic && cam.orthographicSize < 7f) cam.orthographicSize = 7f;
         }
 
         if (target == null)

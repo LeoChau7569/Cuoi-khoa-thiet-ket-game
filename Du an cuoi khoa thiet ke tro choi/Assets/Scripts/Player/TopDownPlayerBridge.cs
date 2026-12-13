@@ -68,7 +68,7 @@ public static class TopDownPlayerBridge
             cachedHandler = handler;
             cachedBaseSpeed = handler.CurrentStats.speed;
         }
-        handler.CurrentStats.speed = cachedBaseSpeed * multiplier;
+        handler.CurrentStats.speed = cachedBaseSpeed * Mathf.Clamp(multiplier, 0.5f, 1.5f);
         cachedAt = -100f; // buộc GetMoveSpeed tính lại
     }
 

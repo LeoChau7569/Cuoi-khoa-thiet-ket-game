@@ -60,7 +60,8 @@ public class WaveDirector : MonoBehaviour
         GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
         if (playerObj != null) playerTransform = playerObj.transform;
 
-        nextEliteCountdown = eliteRespawnDelayAfterKill;
+        // Tinh anh đầu tiên đến muộn hơn (~75 giây) để người chơi kịp lên vài cấp, như Vampire Survivors
+        nextEliteCountdown = Mathf.Max(75f, eliteRespawnDelayAfterKill);
         CalculateMapBounds();
     }
 
@@ -323,6 +324,9 @@ public class WaveDirector : MonoBehaviour
 
             BossHellController hellAI = boss.GetComponent<BossHellController>() ?? boss.AddComponent<BossHellController>();
             hellAI.ActivateBoss(playerTransform, GetPlayerThreatScaling());
+            GameFeel.Banner("! TRÙM XUẤT HIỆN !", new Color(1f, 0.35f, 0.25f));
+            CombatVFX.Instance?.SpawnPuff(boss.transform.position, new Color(1f, 0.3f, 0.2f));
+            CombatVFX.Instance?.Ring(boss.transform.position, new Color(1f, 0.3f, 0.2f), 3f, 0.6f);
         }
 
         for (int i = 0; i < 3; i++)
@@ -393,6 +397,16 @@ public class WaveDirector : MonoBehaviour
         if (roll < speed) return EnemyController.EnemyKind.Speedster;
         roll -= speed;
         if (roll < floater) return EnemyController.EnemyKind.Floater;
+        roll -= floater;
+        // Quái có chiêu (luôn báo trước để né): xuất hiện dần theo thời gian
+        float bomber = elapsed >= 50f ? 0.06f : 0f;
+        float spitter = elapsed >= 75f ? 0.06f : 0f;
+        float charger = elapsed >= 100f ? 0.05f : 0f;
+        if (roll < bomber) return EnemyController.EnemyKind.Bomber;
+        roll -= bomber;
+        if (roll < spitter) return EnemyController.EnemyKind.Spitter;
+        roll -= spitter;
+        if (roll < charger) return EnemyController.EnemyKind.Charger;
         return EnemyController.EnemyKind.Normal;
     }
 

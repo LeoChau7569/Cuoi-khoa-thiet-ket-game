@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TMPro;
 
 /// <summary>
 /// "Cảm giác game" (game feel / juice): rung màn hình, chớp đỏ khi trúng đòn, nhấp nháy bất tử,
@@ -104,7 +105,73 @@ public class GameFeel : MonoBehaviour
         Flash(new Color(0.3f, 1f, 0.45f, 1f), 0.25f);
     }
 
+    /// <summary>Băng rôn cảnh báo giữa màn hình (Trùm xuất hiện...). Chạy theo thời gian thực, không bị dừng khi slow-mo.</summary>
+    public static void Banner(string text, Color color)
+    {
+        if (Instance == null) return;
+        Instance.StartCoroutine(Instance.BannerRoutine(text, color));
+    }
+
     // ─────────────── Internals ───────────────
+
+    private Canvas overlayCanvas;
+    private float heartbeat;
+
+    private IEnumerator BannerRoutine(string text, Color color)
+    {
+        if (overlayCanvas == null) yield break;
+        GameObject bar = new GameObject("Banner", typeof(RectTransform), typeof(Image));
+        bar.transform.SetParent(overlayCanvas.transform, false);
+        RectTransform rt = bar.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0.5f); rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.sizeDelta = new Vector2(0f, 0f);
+        Image bg = bar.GetComponent<Image>();
+        bg.raycastTarget = false;
+        bg.color = new Color(0.05f, 0.02f, 0.08f, 0.82f);
+
+        GameObject tgo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        tgo.transform.SetParent(bar.transform, false);
+        RectTransform trt = tgo.GetComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
+        TextMeshProUGUI tmp = tgo.GetComponent<TextMeshProUGUI>();
+        if (UIKit.TitleFont != null) UIKit.SetFont(tmp, UIKit.TitleFont);
+        tmp.text = text;
+        tmp.fontSize = 64f;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.color = color;
+        tmp.raycastTarget = false;
+        UIKit.StyleText(tmp, 0.08f);
+
+        Flash(color, 0.5f);
+        Shake(0.2f, 0.5f);
+        float t = 0f, total = 2.4f;
+        while (t < total)
+        {
+            t += Time.unscaledDeltaTime;
+            float open = Mathf.Clamp01(t / 0.18f) * Mathf.Clamp01((total - t) / 0.3f);
+            rt.sizeDelta = new Vector2(0f, 120f * open);
+            bool blink = Mathf.Repeat(t * 3f, 1f) > 0.25f;
+            Color c = color; c.a = open * (blink ? 1f : 0.55f);
+            tmp.color = c;
+            yield return null;
+        }
+        Destroy(bar);
+    }
+
+    /// <summary>Máu dưới 30%: viền đỏ đập theo nhịp tim để người chơi biết đang nguy hiểm.</summary>
+    private void TickHeartbeat(float dt)
+    {
+        PlayerHealth ph = PlayerHealth.Instance;
+        if (ph == null || Time.timeScale <= 0f || ph.MaxHp <= 0f) { heartbeat = 0f; return; }
+        float r = ph.CurrentHp / ph.MaxHp;
+        if (r <= 0f || r > 0.3f) { heartbeat = 0f; return; }
+        heartbeat -= dt;
+        if (heartbeat <= 0f)
+        {
+            heartbeat = Mathf.Lerp(0.55f, 1.0f, r / 0.3f);
+            Flash(new Color(0.85f, 0.05f, 0.1f, 1f), Mathf.Lerp(0.55f, 0.32f, r / 0.3f));
+        }
+    }
 
     private bool playerSmoothed;
     private float playerCheckTimer;
@@ -128,6 +195,7 @@ public class GameFeel : MonoBehaviour
     {
         EnsurePlayerInterpolation();
         float dt = Time.unscaledDeltaTime;
+        TickHeartbeat(dt);
         if (shakeTime > 0f && Time.timeScale > 0f)
         {
             shakeTime -= dt;
@@ -173,7 +241,12 @@ public class GameFeel : MonoBehaviour
         GameObject cgo = new GameObject("FeelOverlay", typeof(Canvas), typeof(CanvasScaler));
         cgo.transform.SetParent(transform, false);
         Canvas canvas = cgo.GetComponent<Canvas>();
+        overlayCanvas = canvas;
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        CanvasScaler cs = cgo.GetComponent<CanvasScaler>();
+        cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        cs.referenceResolution = new Vector2(1920f, 1080f);
+        cs.matchWidthOrHeight = 0.5f;
         canvas.sortingOrder = 900;
 
         GameObject vgo = new GameObject("Vignette", typeof(RectTransform), typeof(Image));

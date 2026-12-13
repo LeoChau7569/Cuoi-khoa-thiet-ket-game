@@ -51,8 +51,8 @@ public static class PixelEnemyArt
     /// <summary>Gán hình cho quái đặc biệt: tank / speedster / floater.</summary>
     public static bool ApplyKind(SpriteRenderer sr, string kindId)
     {
-        float fps = kindId == "speedster" ? 12f : (kindId == "tank" ? 5f : 7f);
-        return Apply(sr, kindId, null, fps);
+        float fps = kindId == "speedster" ? 12f : (kindId == "tank" ? 5f : (kindId == "bomber" ? 9f : 7f));
+        return Apply(sr, kindId, kindId == "spitter" ? "spitter_cast" : null, fps);
     }
 
     private static bool Apply(SpriteRenderer sr, string id, string castId, float fps)

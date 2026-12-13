@@ -479,7 +479,7 @@ public class EnemyController : MonoBehaviour
 
 
     // ====================== LOẠI QUÁI ĐẶC BIỆT ======================
-    public enum EnemyKind { Normal, Tank, Speedster, Floater, Elite, Boss }
+    public enum EnemyKind { Normal, Tank, Speedster, Floater, Elite, Boss, Spitter, Bomber, Charger }
     public EnemyKind Kind { get; private set; } = EnemyKind.Normal;
     public bool IgnoresGroundZones => Kind == EnemyKind.Floater;
     private Sprite defaultSprite;
@@ -495,6 +495,9 @@ public class EnemyController : MonoBehaviour
                 case EnemyKind.Floater: return "floater";
                 case EnemyKind.Elite: return "elite";
                 case EnemyKind.Boss: return "boss";
+                case EnemyKind.Spitter: return "spitter";
+                case EnemyKind.Bomber: return "bomber";
+                case EnemyKind.Charger: return "charger";
                 default: return "normal";
             }
         }
@@ -549,6 +552,38 @@ public class EnemyController : MonoBehaviour
                 baseTintColor = new Color(0.55f, 1f, 1f, 0.72f);
                 if (spriteRenderer != null) spriteRenderer.sortingOrder = 12;
                 break;
+
+            case EnemyKind.Spitter:   // Cóc Phun Độc: giữ khoảng cách, gồng rồi nhổ cục độc chậm
+                SetWorldHeightScale(h * 1.0f);
+                HitRadius = 0.40f;
+                currentMaxHp = Mathf.Max(1f, shot * Mathf.Lerp(1.2f, 2.2f, progress));
+                currentMoveSpeed = baseSpeed * 0.8f;
+                currentDamage = dmg * 0.9f;
+                baseTintColor = new Color(0.5f, 1f, 0.4f, 1f);
+                specialTimer = Random.Range(1.5f, 3f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
+                break;
+
+            case EnemyKind.Bomber:    // Bom Chạy: áp sát, châm ngòi 1 giây rồi nổ vùng tròn (có cảnh báo)
+                SetWorldHeightScale(h * 1.0f);
+                HitRadius = 0.38f;
+                currentMaxHp = Mathf.Max(1f, shot * 0.9f);
+                currentMoveSpeed = baseSpeed * 1.05f;
+                currentDamage = dmg;
+                baseTintColor = new Color(1f, 0.6f, 0.3f, 1f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 5;
+                break;
+
+            case EnemyKind.Charger:   // Lợn Rừng Húc: dừng lại cào đất (hiện làn đỏ) rồi lao thẳng
+                SetWorldHeightScale(h * 1.4f);
+                HitRadius = 0.52f;
+                currentMaxHp = Mathf.Max(1f, shot * Mathf.Lerp(2.5f, 4.5f, progress));
+                currentMoveSpeed = baseSpeed * 0.75f;
+                currentDamage = dmg * 1.3f;
+                baseTintColor = new Color(0.8f, 0.5f, 0.3f, 1f);
+                specialTimer = Random.Range(2f, 4f);
+                if (spriteRenderer != null) spriteRenderer.sortingOrder = 6;
+                break;
         }
 
         // Có ảnh vẽ tay (Resources/Sprites/Enemies/<id>.png) thì giữ nguyên màu ảnh, chỉ giữ độ mờ; hình giữ chỗ vẫn tô màu để phân biệt.
@@ -561,7 +596,9 @@ public class EnemyController : MonoBehaviour
 
     private void ResetKind(bool isElite, bool isBoss)
     {
-        bool wasSpecial = Kind == EnemyKind.Tank || Kind == EnemyKind.Speedster || Kind == EnemyKind.Floater;
+        bool wasSpecial = Kind != EnemyKind.Normal && Kind != EnemyKind.Elite && Kind != EnemyKind.Boss;
+        specialState = 0; specialTimer = 0f;
+        if (wasSpecial && Kind == EnemyKind.Charger) isCharging = false;
         Kind = isBoss ? EnemyKind.Boss : (isElite ? EnemyKind.Elite : EnemyKind.Normal);
         if (wasSpecial && spriteRenderer != null && defaultSprite != null)
             spriteRenderer.sprite = defaultSprite;
@@ -625,7 +662,7 @@ public class EnemyController : MonoBehaviour
             currentMaxHp = Mathf.Max(minThousandScaleHp, realPlayerDps * 34f);
             currentHp = currentMaxHp;
 
-            currentDamage = contactDamage * 1.7f * (1f + progress * 0.4f);
+            currentDamage = contactDamage * (0.6f + progress * 0.6f);   // chạm Boss đau nhưng không chết ngay (đòn lớn đã có cảnh báo riêng)
             skillCooldownTimer = 1.0f;
 
             ShowBossTopHealthBar();
@@ -645,7 +682,7 @@ public class EnemyController : MonoBehaviour
             currentMaxHp = Mathf.Max(maxHp * hpScale * eliteHpBaseMultiplier, realPlayerDps * eliteHpDpsSeconds);
             currentHp = currentMaxHp;
 
-            currentDamage = contactDamage * 1.35f * (1f + progress * 0.4f);
+            currentDamage = contactDamage * (0.4f + progress * 0.6f);   // ~2.5 lần quái thường (trước: 1.35x = chạm 1 lần mất ~18 máu)
             skillCooldownTimer = 1.6f;
 
             ShowEliteOverheadHealthBar();
@@ -990,6 +1027,7 @@ public class EnemyController : MonoBehaviour
         }
         else
         {
+            if (Kind >= EnemyKind.Spitter && TickSpecialKind(toPlayer, distSq, dt)) return;
             SetMovingAnimation(true);
             float dist = Mathf.Sqrt(Mathf.Max(0.0001f, distSq));
             Vector2 seekDir = toPlayer / dist;
@@ -1018,8 +1056,7 @@ public class EnemyController : MonoBehaviour
         {
             SetMovingAnimation(true);
             chargeTimeLeft -= dt;
-            Vector2 dir = toPlayer.normalized;
-            chargeDirection = Vector2.Lerp(chargeDirection, dir, dt * 0.75f).normalized;
+            // lướt thẳng theo làn đã cảnh báo (không bẻ lái đuổi theo người chơi)
 
             FaceDirection(chargeDirection);
             MoveAndClamp(chargeDirection * chargeSpeed, dt);
@@ -1042,7 +1079,7 @@ public class EnemyController : MonoBehaviour
         skillCooldownTimer -= dt;
         if (skillCooldownTimer <= 0f)
         {
-            skillCooldownTimer = 3.2f;
+            skillCooldownTimer = 4.8f;   // ra chiêu thưa hơn (trước 3.2 giây)
             StartCoroutine(CastEliteComboRoutine());
             return;
         }
@@ -1061,27 +1098,40 @@ public class EnemyController : MonoBehaviour
         if (spriteRenderer != null && !hasCustomThemeVisual)
             spriteRenderer.color = new Color(1f, 0.78f, 1f, 1f);
 
-        float playerSpd = GetPlayerReferenceSpeed();
-        float bulletSpd = playerSpd * 1.65f;
+        float playerSpd = GetBasePlayerSpeed();
+        float bulletSpd = playerSpd * 0.95f;          // đạn chậm hơn người chơi: nhìn thấy là né được
+        Color warn = new Color(1f, 0.25f, 0.85f, 1f);
 
-        float windup = 0.52f;
+        // Khóa hướng ngay khi bắt đầu gồng + hiện cảnh báo: dấu "!" + 5 tia đạn + làn lướt
+        Vector2 aim = playerTransform != null ? ((Vector2)playerTransform.position - (Vector2)transform.position).normalized : Vector2.right;
+        FaceDirection(aim);
+        const float windupTime = 0.9f;
+        Telegraph.Mark(transform, 1.6f, windupTime, new Color(1f, 0.85f, 0.2f));
+        for (int i = 0; i < 5; i++)
+        {
+            Vector2 d = Quaternion.Euler(0, 0, -24f + 12f * i) * aim;
+            Telegraph.Line(transform.position, d, 7f, 0.18f, windupTime, warn);
+        }
+        float dashLen = playerSpd * 1.25f * 0.7f;
+        Telegraph.Line(transform.position, aim, dashLen, 1.3f, windupTime, new Color(1f, 0.2f, 0.2f, 1f));
+
+        float windup = windupTime;
         while (windup > 0f)
         {
-            if (isDead || playerTransform == null) yield break;
+            if (isDead || playerTransform == null) { isBusyCasting = false; yield break; }
             windup -= Time.deltaTime;
-            FaceDirection(GetPredictedDirection(bulletSpd));
             yield return null;
         }
 
         AudioManager.Instance?.PlayBossSkill();
-        Vector2 finalAimDir = GetPredictedDirection(bulletSpd);
-        FireFanProjectiles(finalAimDir, 5, 48f, bulletSpd, currentDamage * 0.72f, new Color(0.95f, 0.25f, 1f, 1f), 0.62f);
+        GameFeel.Shake(0.08f, 0.15f);
+        FireFanProjectiles(aim, 5, 48f, bulletSpd, currentDamage * 0.55f, new Color(0.95f, 0.25f, 1f, 1f), 0.62f);
 
         isBusyCasting = false;
         isCharging = true;
-        chargeDirection = finalAimDir;
-        chargeSpeed = playerSpd * 1.52f;
-        chargeTimeLeft = 0.80f;
+        chargeDirection = aim;
+        chargeSpeed = playerSpd * 1.25f;
+        chargeTimeLeft = 0.70f;
         if (spriteRenderer != null && !hasCustomThemeVisual)
             spriteRenderer.color = new Color(1f, 0.18f, 0.88f, 1f);
     }
@@ -1465,6 +1515,148 @@ public class EnemyController : MonoBehaviour
             spriteRenderer.flipX = dir.x < 0f;
     }
 
+    // ═════════ QUÁI ĐẶC BIỆT CÓ CHIÊU (Cóc Phun Độc / Bom Chạy / Lợn Rừng Húc) ═════════
+    private float statusFxTimer;
+    private int specialState;          // 0 bình thường, 1 gồng/châm ngòi, 2 lao, 3 nghỉ
+    private float specialTimer;
+    private float specialStateTime;
+    private Vector2 specialDir;
+
+    private float MarkHeight => spriteRenderer != null ? spriteRenderer.bounds.max.y - transform.position.y + 0.12f : 1f;
+
+    /// <summary>Trả về true nếu đã tự xử lý di chuyển frame này.</summary>
+    private bool TickSpecialKind(Vector2 toPlayer, float distSq, float dt)
+    {
+        float dist = Mathf.Sqrt(Mathf.Max(0.0001f, distSq));
+        Vector2 dir = toPlayer / dist;
+        float spd = currentMoveSpeed * StatusSpeedMultiplier;
+
+        switch (Kind)
+        {
+            case EnemyKind.Spitter:
+                if (specialState == 1)
+                {
+                    specialStateTime -= dt;
+                    SetMovingAnimation(false);
+                    if (specialStateTime <= 0f)
+                    {
+                        specialState = 0;
+                        specialTimer = Random.Range(3.5f, 5f);
+                        Color g = new Color(0.6f, 1f, 0.25f, 1f);
+                        SpawnBossProjectile(transform.position, specialDir, GetBasePlayerSpeed() * 0.5f, Mathf.Max(4f, currentDamage * 0.9f), g, 0.5f);
+                        CombatVFX.Instance?.Emit(transform.position, specialDir * 2.5f, 0.25f, 3, g, 4f);
+                    }
+                    return true;
+                }
+                specialTimer -= dt;
+                if (specialTimer <= 0f && dist < 9f)
+                {
+                    specialState = 1;
+                    specialStateTime = 0.8f;
+                    specialDir = dir;
+                    if (spriteRenderer != null) spriteRenderer.flipX = dir.x < 0f;
+                    Telegraph.Mark(transform, MarkHeight, 0.8f, new Color(0.7f, 1f, 0.3f));
+                    Telegraph.Line(transform.position, dir, 8f, 0.32f, 0.8f, new Color(0.55f, 1f, 0.2f));
+                    PixelEnemyArt.PlayCast(this);
+                    return true;
+                }
+                // giữ khoảng cách 4–6.5 đơn vị, lượn ngang khi ở vừa tầm
+                Vector2 mv;
+                if (dist > 6.5f) mv = dir;
+                else if (dist < 4f) mv = -dir * 0.7f;
+                else mv = new Vector2(-dir.y, dir.x) * (approachAngleOffset >= 0f ? 0.5f : -0.5f);
+                SetMovingAnimation(true);
+                if (spriteRenderer != null) spriteRenderer.flipX = dir.x < 0f;
+                MoveAndClamp(mv * spd, dt);
+                return true;
+
+            case EnemyKind.Bomber:
+                if (specialState == 1)
+                {
+                    specialStateTime -= dt;
+                    SetMovingAnimation(false);
+                    if (spriteRenderer != null)
+                    {
+                        bool on = Mathf.Repeat(specialStateTime * (6f + (1f - specialStateTime) * 14f), 1f) > 0.5f;
+                        spriteRenderer.color = on ? new Color(1f, 0.35f, 0.25f, 1f) : Color.white;
+                    }
+                    if (Random.value < 0.35f)
+                        CombatVFX.Instance?.Emit(transform.position + new Vector3(0.25f, MarkHeight - 0.1f, 0f), new Vector2(Random.Range(-1f, 1f), Random.Range(1f, 2.5f)), 0.25f, 1, new Color(1f, 0.8f, 0.2f), 2f);
+                    if (specialStateTime <= 0f) BomberExplode();
+                    return true;
+                }
+                if (dist < 1.7f)
+                {
+                    specialState = 1;
+                    specialStateTime = 1.0f;
+                    Telegraph.Circle(transform.position, 1.9f, 1.0f, new Color(1f, 0.45f, 0.1f));
+                    Telegraph.Mark(transform, MarkHeight, 1.0f, new Color(1f, 0.6f, 0.2f));
+                    return true;
+                }
+                return false;
+
+            case EnemyKind.Charger:
+                if (specialState == 1)
+                {
+                    specialStateTime -= dt;
+                    SetMovingAnimation(false);
+                    // cào đất: bụi bay sau chân
+                    if (Random.value < 0.3f) CombatVFX.Instance?.Dust(transform.position + new Vector3(0f, -0.3f, 0f), specialDir.x >= 0f ? 1f : -1f);
+                    if (specialStateTime <= 0f) { specialState = 2; specialStateTime = 0.65f; isCharging = true; }
+                    return true;
+                }
+                if (specialState == 2)
+                {
+                    specialStateTime -= dt;
+                    SetMovingAnimation(true);
+                    MoveAndClamp(specialDir * GetBasePlayerSpeed() * 1.15f, dt);
+                    SpawnDashAfterimage(new Color(1f, 0.55f, 0.3f, 0.4f), dt);
+                    if (specialStateTime <= 0f) { specialState = 3; specialStateTime = 0.7f; isCharging = false; }
+                    return true;
+                }
+                if (specialState == 3)
+                {
+                    specialStateTime -= dt;
+                    SetMovingAnimation(false);
+                    if (specialStateTime <= 0f) { specialState = 0; specialTimer = Random.Range(3.5f, 5.5f); }
+                    return true;
+                }
+                specialTimer -= dt;
+                if (specialTimer <= 0f && dist < 6.5f)
+                {
+                    specialState = 1;
+                    specialStateTime = 0.9f;
+                    specialDir = dir;
+                    if (spriteRenderer != null) spriteRenderer.flipX = dir.x < 0f;
+                    float len = GetBasePlayerSpeed() * 1.15f * 0.65f;
+                    Telegraph.Line(transform.position, dir, len, 0.95f, 0.9f, new Color(1f, 0.2f, 0.15f));
+                    Telegraph.Mark(transform, MarkHeight, 0.9f, new Color(1f, 0.85f, 0.2f));
+                    return true;
+                }
+                return false;
+        }
+        return false;
+    }
+
+    private void BomberExplode()
+    {
+        if (isDead) return;
+        Vector3 pos = transform.position;
+        Color orange = new Color(1f, 0.55f, 0.15f);
+        CombatVFX.Instance?.PlayBigBurst(pos, orange, 1.9f);
+        CombatVFX.Instance?.PlayDeathBurst(pos, new Color(0.3f, 0.3f, 0.35f), 2f);
+        GameFeel.Shake(0.12f, 0.2f);
+        AudioManager.Instance?.PlayBossSkill();
+        if (playerTransform != null && Vector2.Distance(playerTransform.position, pos) <= 1.9f && PlayerHealth.Instance != null)
+        {
+            PlayerHealth.Instance.TakeDamage(Mathf.Max(6f, currentDamage * 2.2f));
+            TopDownPlayerBridge.NotifyPlayerHit(transform);
+        }
+        if (spriteRenderer != null) spriteRenderer.color = baseTintColor;
+        isDead = true;
+        Die();
+    }
+
     private void MoveAndClamp(Vector2 movement, float dt)
     {
         Vector3 nextPos = transform.position + (Vector3)(movement * dt);
@@ -1560,6 +1752,29 @@ public class EnemyController : MonoBehaviour
     {
         bool chilled = IsChilled, burning = IsBurning, shocked = IsShocked;
         bool poisoned = IsPoisoned, bleeding = IsBleeding;
+
+        // Hiệu ứng nhìn thấy được cho trạng thái: lửa bốc lên, bông tuyết, bong bóng độc, tia điện, giọt máu
+        if ((chilled || burning || shocked || poisoned || bleeding) && CombatVFX.Instance != null)
+        {
+            statusFxTimer -= dt;
+            if (statusFxTimer <= 0f)
+            {
+                statusFxTimer = ActiveCount > 120 ? 0.45f : 0.22f;
+                float hh = spriteRenderer != null ? spriteRenderer.bounds.extents.y : 0.4f;
+                float ww = spriteRenderer != null ? spriteRenderer.bounds.extents.x * 0.7f : 0.3f;
+                Vector3 p0 = transform.position + new Vector3(Random.Range(-ww, ww), Random.Range(-hh * 0.4f, hh * 0.6f), 0f);
+                if (burning)
+                    CombatVFX.Instance.Emit(p0, new Vector2(Random.Range(-0.2f, 0.2f), 1.6f), 0.4f, 2, Random.value < 0.5f ? new Color(1f, 0.55f, 0.1f) : new Color(1f, 0.9f, 0.3f), 1f, new Vector2(0f, 1.5f), 21);
+                if (chilled)
+                    CombatVFX.Instance.Emit(p0, new Vector2(Random.Range(-0.3f, 0.3f), -0.6f), 0.5f, 2, new Color(0.75f, 0.95f, 1f), 1f, default, 21);
+                if (poisoned)
+                    CombatVFX.Instance.Emit(p0, new Vector2(0f, 0.9f), 0.5f, 2, new Color(0.55f, 1f, 0.3f, 0.9f), 1f, default, 21, true);
+                if (shocked)
+                    CombatVFX.Instance.Emit(p0, Random.insideUnitCircle * 3f, 0.12f, 2, new Color(1f, 1f, 0.55f), 6f, default, 21);
+                if (bleeding)
+                    CombatVFX.Instance.Emit(p0, new Vector2(Random.Range(-0.5f, 0.5f), 0.4f), 0.4f, 1, new Color(0.85f, 0.1f, 0.15f), 1f, new Vector2(0f, -6f), 21);
+            }
+        }
 
         if (poisoned)
         {
@@ -1750,6 +1965,9 @@ public class EnemyController : MonoBehaviour
         if (k.Contains("tank")) return new Color(0.45f, 0.6f, 1f);
         if (k.Contains("speed")) return new Color(1f, 0.9f, 0.3f);
         if (k.Contains("float")) return new Color(0.5f, 1f, 1f);
+        if (k.Contains("spitter")) return new Color(0.55f, 1f, 0.3f);
+        if (k.Contains("bomber")) return new Color(1f, 0.6f, 0.2f);
+        if (k.Contains("charger")) return new Color(0.85f, 0.5f, 0.3f);
         if (PlayerProgressStore.SelectedMapIndex == 1) return new Color(1f, 0.45f, 0.12f);
         return new Color(0.72f, 0.45f, 1f);
     }

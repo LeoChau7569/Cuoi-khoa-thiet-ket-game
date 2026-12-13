@@ -32,6 +32,9 @@ public static class GameLibrary
         new EnemyInfo{ id="tank",      name="Quái Giáp",     desc="To, chậm, trâu máu, chạm đau hơn.",                         color=new Color(0.45f,0.55f,0.85f) },
         new EnemyInfo{ id="speedster", name="Quái Tốc Độ",   desc="Nhỏ, rất nhanh, ít máu. Lao thẳng vào bạn.",               color=new Color(1f,0.9f,0.2f) },
         new EnemyInfo{ id="floater",   name="Quái Bay",      desc="Lơ lửng, KHÔNG dính vùng sát thương tồn tại lâu (Vệt Lửa, Hào Quang, Mìn).", color=new Color(0.5f,0.95f,1f) },
+        new EnemyInfo{ id="bomber",    name="Bom Chạy",      desc="Áp sát rồi châm ngòi: vòng cam hiện ra, chạy khỏi vòng trước khi nổ.", color=new Color(1f,0.6f,0.2f) },
+        new EnemyInfo{ id="spitter",   name="Cóc Phun Độc",  desc="Giữ khoảng cách, gồng má rồi nhổ cục độc chậm theo vạch xanh.", color=new Color(0.55f,1f,0.3f) },
+        new EnemyInfo{ id="charger",   name="Lợn Rừng Húc",  desc="Cào đất, hiện làn đỏ rồi lao thẳng. Né sang ngang!",         color=new Color(0.85f,0.5f,0.3f) },
         new EnemyInfo{ id="elite",     name="Tinh Anh",      desc="Quái lớn, nhiều chiêu, rớt nhiều EXP.",                    color=new Color(1f,0.3f,0.95f) },
         new EnemyInfo{ id="boss",      name="Trùm",          desc="Xuất hiện khi hết giờ.",                                    color=new Color(1f,0.3f,0.1f) },
     };

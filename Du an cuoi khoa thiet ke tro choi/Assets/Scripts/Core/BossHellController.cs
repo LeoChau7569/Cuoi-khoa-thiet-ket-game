@@ -42,12 +42,16 @@ public class BossHellController : MonoBehaviour
         player = targetPlayer;
         isBossActive = true;
         isExecutingMajorSkill = false;
-        attackCycleTimer = 1.0f;
+        attackCycleTimer = 2.5f;
         attackIndex = 0;
 
         enemyCtrl = GetComponent<EnemyController>();
         spriteRenderer = GetComponentInChildren<SpriteRenderer>();
         ResolveBossThemeForCurrentMap();
+        // Nhịp chậm kiểu Vampire Survivors: đạn/lướt/tia quét chậm hơn người chơi để luôn né được
+        theme.orbSpeed *= 0.42f;
+        theme.dashSpeed *= 0.55f;
+        theme.laserSweepSpeed *= 0.55f;
         SetupLaserRenderer();
     }
 
@@ -207,19 +211,19 @@ public class BossHellController : MonoBehaviour
         {
             case 0: // Đánh thường: Bắn loạt đạn chuẩn từ vị trí vũ khí/miệng/3 đầu
                 StartCoroutine(Skill_NormalAttackRoutine());
-                attackCycleTimer = 1.9f;
+                attackCycleTimer = 3.4f;
                 break;
             case 1: // Quét 360° nhanh từ đúng điểm phát chiêu
                 StartCoroutine(Skill_Fast360SweepLaserRoutine());
-                attackCycleTimer = 4.6f;
+                attackCycleTimer = 6.0f;
                 break;
             case 2: // Ủi Aim đón đầu tốc độ cao
                 StartCoroutine(Skill_PredictiveAimDashRoutine());
-                attackCycleTimer = 2.1f;
+                attackCycleTimer = 3.6f;
                 break;
             case 3: // Chiêu riêng diện rộng của từng Boss
                 StartCoroutine(Skill_SignatureWideAoeRoutine());
-                attackCycleTimer = 2.8f;
+                attackCycleTimer = 4.4f;
                 break;
         }
     }
@@ -229,7 +233,18 @@ public class BossHellController : MonoBehaviour
     {
         isExecutingMajorSkill = true;
         enemyCtrl?.TriggerSkillAnimation();
-        yield return new WaitForSeconds(0.18f);
+        // Cảnh báo: dấu "!" + các tia ngắm (hướng bắn khóa từ lúc này)
+        Vector2 lockedTarget = player != null ? (Vector2)player.position : (Vector2)transform.position + Vector2.down;
+        {
+            Vector2 o = GetEmitterWorldPos();
+            Vector2 d0 = (lockedTarget - o).normalized;
+            Telegraph.Mark(transform, 3.2f, 0.75f, new Color(1f, 0.85f, 0.2f));
+            int lines = theme.mapIndex == 1 ? 3 : 5;
+            float spr = theme.mapIndex == 1 ? 28f : 52f;
+            for (int i = 0; i < lines; i++)
+                Telegraph.Line(o, Quaternion.Euler(0, 0, -spr * 0.5f + spr * i / (lines - 1)) * d0, 9f, 0.22f, 0.75f, theme.primaryColor);
+        }
+        yield return new WaitForSeconds(0.75f);
 
         for (int w = 0; w < 3; w++)
         {
@@ -242,7 +257,7 @@ public class BossHellController : MonoBehaviour
                 for (int h = 0; h < headOffsets.Length; h++)
                 {
                     Vector2 origin = GetEmitterWorldPos(headOffsets[h]);
-                    Vector2 dir = ((Vector2)player.position - origin).normalized;
+                    Vector2 dir = (lockedTarget - origin).normalized;
                     float baseAng = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + (h - 1) * 14f;
                     Vector2 shotDir = Quaternion.Euler(0f, 0f, baseAng) * Vector2.right;
                     SpawnBossEnergyOrb(origin, shotDir, theme.orbSpeed, 0.52f);
@@ -251,7 +266,7 @@ public class BossHellController : MonoBehaviour
             else
             {
                 Vector2 origin = GetEmitterWorldPos();
-                Vector2 dir = ((Vector2)player.position - origin).normalized;
+                Vector2 dir = (lockedTarget - origin).normalized;
                 float baseAng = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
                 int count = 5;
@@ -264,7 +279,7 @@ public class BossHellController : MonoBehaviour
                 }
             }
 
-            yield return new WaitForSeconds(0.24f);
+            yield return new WaitForSeconds(0.32f);
         }
 
         isExecutingMajorSkill = false;
@@ -287,7 +302,11 @@ public class BossHellController : MonoBehaviour
         laserLine.startColor = theme.warningColor;
         laserLine.endColor = new Color(theme.warningColor.r, theme.warningColor.g, theme.warningColor.b, 0.35f);
 
-        float warnTimer = 0.65f;
+        float warnTimer = 1.3f;
+        Telegraph.Mark(transform, 3.2f, 1.3f, new Color(1f, 0.3f, 0.3f));
+        Telegraph.Line(GetEmitterWorldPos(), Quaternion.Euler(0f, 0f, startAngle) * Vector2.right, laserLength, 1.2f, 1.3f, theme.warningColor);
+        // mũi tên chỉ chiều quét
+        Telegraph.Line(GetEmitterWorldPos(), Quaternion.Euler(0f, 0f, startAngle + 25f * sweepDir) * Vector2.right, 6f, 0.25f, 1.3f, Color.white);
         while (warnTimer > 0f && isBossActive)
         {
             warnTimer -= Time.deltaTime;
@@ -329,7 +348,7 @@ public class BossHellController : MonoBehaviour
                 if (DistancePointToSegment(player.position, origin, endPos) <= 0.58f)
                 {
                     lastLaserHitTime = Time.time;
-                    DealPercentHpDamageToPlayer(0.40f);
+                    DealPercentHpDamageToPlayer(0.15f);
                 }
             }
 
@@ -356,10 +375,15 @@ public class BossHellController : MonoBehaviour
         if (playerVel.sqrMagnitude < 0.01f && player.TryGetComponent(out Rigidbody2D prb))
             playerVel = prb.linearVelocity;
 
-        Vector2 targetPoint = (Vector2)player.position + playerVel * 0.35f;
+        Vector2 targetPoint = (Vector2)player.position + playerVel * 0.2f;
         Vector2 dashDir = (targetPoint - (Vector2)transform.position).normalized;
 
-        yield return new WaitForSeconds(0.24f);
+        // Cảnh báo làn lướt (rộng bằng thân boss) trong 0.85 giây rồi mới lướt
+        float laneWidth = spriteRenderer != null ? Mathf.Max(1.2f, spriteRenderer.bounds.size.x * 0.7f) : 2f;
+        Telegraph.Mark(transform, 3.2f, 0.85f, new Color(1f, 0.85f, 0.2f));
+        Telegraph.Line(transform.position, dashDir, theme.dashSpeed * 0.42f, laneWidth, 0.85f, new Color(1f, 0.15f, 0.15f, 1f));
+        yield return new WaitForSeconds(0.85f);
+        GameFeel.Shake(0.15f, 0.3f);
 
         enemyCtrl?.SetMovingAnimation(true);
         float dashDuration = 0.42f;
@@ -389,7 +413,8 @@ public class BossHellController : MonoBehaviour
     {
         isExecutingMajorSkill = true;
         enemyCtrl?.TriggerSkillAnimation();
-        yield return new WaitForSeconds(0.20f);
+        Telegraph.Mark(transform, 3.2f, 0.6f, new Color(1f, 0.3f, 0.3f));
+        yield return new WaitForSeconds(0.6f);
 
         Vector2 center = player != null ? (Vector2)player.position : (Vector2)transform.position;
 
@@ -506,6 +531,8 @@ public class BossHellController : MonoBehaviour
 
     private IEnumerator SpawnWarningExplosionZone(Vector2 pos, float radius, float delay)
     {
+        delay += 0.45f;   // thêm thời gian để kịp chạy khỏi vùng
+        Telegraph.Circle(pos, radius * 0.92f, delay, theme.primaryColor);
         GameObject zone = new GameObject("BossExplosionWarning");
         zone.transform.position = pos;
         zone.transform.localScale = Vector3.one * (radius * 2f);
@@ -527,11 +554,13 @@ public class BossHellController : MonoBehaviour
         }
 
         sr.color = new Color(theme.secondaryColor.r, theme.secondaryColor.g, theme.secondaryColor.b, 1f);
-        CombatVFX.Instance?.PlayDeathBurst(pos, theme.primaryColor);
+        CombatVFX.Instance?.PlayDeathBurst(pos, theme.primaryColor, 1.6f);
+        CombatVFX.Instance?.Ring(pos, theme.secondaryColor, radius, 0.25f);
+        GameFeel.Shake(0.06f, 0.12f);
 
         if (player != null && Vector2.Distance(player.position, pos) <= radius * 0.92f)
         {
-            DealPercentHpDamageToPlayer(0.32f);
+            DealPercentHpDamageToPlayer(0.15f);
         }
 
         yield return new WaitForSeconds(0.14f);
@@ -555,7 +584,7 @@ public class BossHellController : MonoBehaviour
     private void DealPercentHpDamageToPlayer(float percent)
     {
         if (PlayerHealth.Instance == null) return;
-        float dmg = Mathf.Max(18f, GetPlayerMaxHpSafe() * percent);
+        float dmg = Mathf.Max(8f, GetPlayerMaxHpSafe() * percent);
         PlayerHealth.Instance.TakeDamage(dmg);
         TopDownPlayerBridge.NotifyPlayerHit(transform);
     }
@@ -637,7 +666,8 @@ public class BossHellOrbProjectile : MonoBehaviour
         {
             if (PlayerHealth.Instance != null)
             {
-                PlayerHealth.Instance.TakeDamage(Mathf.Max(15f, BossHellController.GetPlayerMaxHpSafe() * 0.25f));
+                PlayerHealth.Instance.TakeDamage(Mathf.Max(6f, BossHellController.GetPlayerMaxHpSafe() * 0.10f));
+                CombatVFX.Instance?.PlayDeathBurst(transform.position, colorA);
                 TopDownPlayerBridge.NotifyPlayerHit(transform);
             }
             Destroy(gameObject);

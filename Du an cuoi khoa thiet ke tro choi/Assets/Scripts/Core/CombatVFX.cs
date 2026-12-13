@@ -30,6 +30,7 @@ public class CombatVFX : MonoBehaviour
         public bool ring;          // vòng sóng: phóng to dần
         public float ringMax;
         public bool shrink;
+        public Vector2 acc;        // gia tốc (lửa bay lên, tia lửa rơi xuống)
     }
 
     private readonly List<Particle> live = new List<Particle>(512);
@@ -133,6 +134,53 @@ public class CombatVFX : MonoBehaviour
         Ring(pos, Color.white, radius * 0.6f, 0.25f);
     }
 
+    /// <summary>Hạt tùy biến (dùng cho hiệu ứng trạng thái: lửa, băng, độc...). size tính bằng "pixel" game.</summary>
+    public void Emit(Vector3 pos, Vector2 vel, float life, float sizePx, Color color, float drag = 2f, Vector2 acc = default, int order = 20, bool round = false)
+    {
+        if (live.Count > maxParticles * 0.75f) return;
+        Spawn(round ? puffSprite : pixelSprite, pos, vel, life, PixelUnit * sizePx, color, drag, true, order, acc);
+    }
+
+    /// <summary>Bụi dưới chân khi chạy.</summary>
+    public void Dust(Vector3 pos, float dirX)
+    {
+        if (live.Count > maxParticles * 0.6f) return;
+        for (int i = 0; i < 2; i++)
+        {
+            Vector2 v = new Vector2(-dirX * Random.Range(0.4f, 1.0f) + Random.Range(-0.3f, 0.3f), Random.Range(0.2f, 0.6f));
+            Spawn(puffSprite, pos + new Vector3(Random.Range(-0.12f, 0.12f), 0f, 0f), v, Random.Range(0.25f, 0.4f),
+                PixelUnit * Random.Range(3, 5), new Color(0.86f, 0.8f, 0.68f, 0.55f), 3f, true, 4, Vector2.zero);
+        }
+    }
+
+    /// <summary>Cổng triệu hồi nhỏ khi quái xuất hiện.</summary>
+    public void SpawnPuff(Vector3 pos, Color color)
+    {
+        if (live.Count > maxParticles * 0.55f) return;
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * Mathf.PI * 2f / 5f;
+            Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.5f);
+            Spawn(puffSprite, pos + (Vector3)(d * 0.35f), d * 0.9f + Vector2.up * 0.4f, 0.4f, PixelUnit * 5, new Color(color.r, color.g, color.b, 0.6f), 3f, true, 4, Vector2.zero);
+        }
+        for (int i = 0; i < 4; i++)
+            Spawn(pixelSprite, pos + new Vector3(Random.Range(-0.3f, 0.3f), 0f, 0f), new Vector2(0f, Random.Range(1.5f, 3f)), 0.35f, PixelUnit * 2, Color.Lerp(color, Color.white, 0.5f), 2f, true, 21, Vector2.zero);
+    }
+
+    /// <summary>Pháo hoa khi mở rương: tia lửa bắn lên rồi rơi xuống, nhiều màu.</summary>
+    public void Fireworks(Vector3 pos)
+    {
+        Color[] cols = { new Color(1f, 0.85f, 0.25f), new Color(0.4f, 0.9f, 1f), new Color(1f, 0.45f, 0.75f), new Color(0.6f, 1f, 0.45f), Color.white };
+        for (int i = 0; i < 36; i++)
+        {
+            float a = Random.Range(20f, 160f) * Mathf.Deg2Rad;
+            Vector2 v = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(4f, 9f);
+            Spawn(pixelSprite, pos, v, Random.Range(0.6f, 1.1f), PixelUnit * Random.Range(2, 4), cols[i % cols.Length], 1.2f, true, 22, new Vector2(0f, -9f));
+        }
+        Ring(pos, new Color(1f, 0.9f, 0.4f), 2.4f, 0.4f);
+        Ring(pos, Color.white, 1.4f, 0.28f);
+    }
+
     /// <summary>Số sát thương bay lên (dự phòng cho script nào còn gọi kiểu cũ).</summary>
     public void PlayHitEffect(SpriteRenderer targetRenderer, Vector3 hitPos, float damage, bool isCrit = false)
     {
@@ -150,6 +198,11 @@ public class CombatVFX : MonoBehaviour
 
     private void Spawn(Sprite sp, Vector3 pos, Vector2 vel, float life, float size, Color color, float drag, bool shrink)
     {
+        Spawn(sp, pos, vel, life, size, color, drag, shrink, 20, Vector2.zero);
+    }
+
+    private void Spawn(Sprite sp, Vector3 pos, Vector2 vel, float life, float size, Color color, float drag, bool shrink, int order, Vector2 acc)
+    {
         if (live.Count >= maxParticles) return;
         SpriteRenderer sr = Get(sp);
         if (sr == null) return;
@@ -159,8 +212,8 @@ public class CombatVFX : MonoBehaviour
         sr.transform.position = pos;
         sr.transform.localScale = Vector3.one * size;
         sr.color = color;
-        sr.sortingOrder = 20;
-        live.Add(new Particle { sr = sr, vel = vel, life = life, maxLife = life, size = size, color = color, drag = drag, shrink = shrink });
+        sr.sortingOrder = order;
+        live.Add(new Particle { sr = sr, vel = vel, life = life, maxLife = life, size = size, color = color, drag = drag, shrink = shrink, acc = acc });
     }
 
     private void Update()
@@ -188,6 +241,7 @@ public class CombatVFX : MonoBehaviour
             else
             {
                 p.vel *= Mathf.Max(0f, 1f - p.drag * dt);
+                p.vel += p.acc * dt;
                 p.sr.transform.position += (Vector3)(p.vel * dt);
                 if (p.shrink)
                 {

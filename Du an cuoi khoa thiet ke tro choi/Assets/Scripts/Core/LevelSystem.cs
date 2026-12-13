@@ -138,8 +138,7 @@ public partial class LevelSystem : MonoBehaviour
         currentLevel++;
         PlayerProgressStore.RecordLevelReached(currentLevel);
 
-        if (PlayerStats.Instance != null && PlayerStats.Instance.moveSpeedMultiplier < 2.6f)
-            PlayerStats.Instance.moveSpeedMultiplier = Mathf.Min(2.6f, PlayerStats.Instance.moveSpeedMultiplier + 0.02f);
+        // (Bỏ +2% tốc chạy mỗi cấp: giữ nhịp game chậm, ổn định như Vampire Survivors)
 
         float multiplier = currentLevel <= 5 ? 1.3f : (currentLevel <= 15 ? 1.45f : 1.6f);
         expToNextLevel = Mathf.RoundToInt(expToNextLevel * multiplier) + (currentLevel * 10);
@@ -167,7 +166,7 @@ public partial class LevelSystem : MonoBehaviour
 
     private bool IsMoveSpeedMaxed()
     {
-        return PlayerStats.Instance != null && PlayerStats.Instance.moveSpeedMultiplier >= 2.59f;
+        return PlayerStats.Instance != null && PlayerStats.Instance.moveSpeedMultiplier >= 1.49f;
     }
 
     private bool IsFireRateMaxed()

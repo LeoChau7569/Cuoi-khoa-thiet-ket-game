@@ -29,6 +29,7 @@ public class Bullet : MonoBehaviour
     private Vector3 baseScale = Vector3.one;
     private float visualPhase;
     private SpriteRenderer cachedSr;
+    private float trailTimer;
     private bool defaultsCaptured;
     private float defaultSpeed;
     private float defaultLifeTime;
@@ -159,6 +160,17 @@ public class Bullet : MonoBehaviour
 
         float dt = Time.deltaTime;
         age += dt;
+
+        // Vệt đạn: vài hạt pixel rơi lại phía sau (giới hạn theo ngân sách hạt của CombatVFX)
+        trailTimer -= dt;
+        if (trailTimer <= 0f && CombatVFX.Instance != null)
+        {
+            trailTimer = 0.045f;
+            Color tc = cachedSr != null ? cachedSr.color : Color.white;
+            if (tc == Color.white) tc = new Color(1f, 0.92f, 0.55f);
+            tc.a = 0.8f;
+            CombatVFX.Instance.Emit(transform.position, -moveDir * 0.6f + Random.insideUnitCircle * 0.3f, 0.16f, 2, tc, 6f, default, 14);
+        }
 
         // Di chuyển mượt + hiệu ứng riêng từng loại đạn
         Vector2 step = moveDir * (speed * dt);

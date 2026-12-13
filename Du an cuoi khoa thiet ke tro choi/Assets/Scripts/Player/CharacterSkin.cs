@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 /// <summary>
 /// Vẽ nhân vật Player từ 2 lớp sprite (thân + đầu) theo nhân vật đã chọn ở Main Menu
@@ -32,7 +33,7 @@ public class CharacterSkin : MonoBehaviour
     [SerializeField] private bool autoAlignToFirstSkin = true;
     [Tooltip("Hạ thêm đầu của các nhân vật không phải skin đầu tiên (đơn vị world, âm = hạ xuống). Chỉnh số này nếu đầu vẫn cao/thấp.")]
     [SerializeField] private float autoHeadExtraDrop = 0f; // art pixel mới vẽ cùng khung với hero nên không cần hạ đầu
-    [SerializeField] private float bobAmount = 0.05f;
+    [SerializeField] private float bobAmount = 0.018f;   // nhún nhẹ: hoạt ảnh bước chân lo phần chính
     [SerializeField] private float bobSpeed = 14f;
 
     private Transform root;                 // object được lật / nhún khi di chuyển
@@ -63,6 +64,15 @@ public class CharacterSkin : MonoBehaviour
     }
     private float phase;
     private bool reuseMode;
+
+    // ── Hoạt ảnh khung hình (đi bộ 4 khung, thở 2 khung, chớp mắt) ──
+    private Sprite[] walkFrames, idleFrames;
+    private Sprite headOpen, headBlink;
+    private float animTime, blinkTimer = 2.5f, blinkLeft;
+    private int lastWalkFrame = -1;
+    private float liftUnit;              // 1 "pixel" của ảnh nhân vật theo đơn vị local của lớp đầu
+    private Vector3 headRestPos;
+    private const float WalkFps = 8f;
     private readonly System.Collections.Generic.List<SpriteRenderer> legacy = new System.Collections.Generic.List<SpriteRenderer>();
 
     private void Awake()
@@ -145,6 +155,7 @@ public class CharacterSkin : MonoBehaviour
         }
 
         bodyRenderer.sprite = s.body; bodyRenderer.color = s.tint; bodyRenderer.enabled = true;
+        BuildAnimFrames(CharacterCatalog.Get(wanted).artId, s.body, s.head);
         if (headRenderer != null)
         {
             headRenderer.sprite = s.head; headRenderer.color = s.tint;
@@ -172,6 +183,45 @@ public class CharacterSkin : MonoBehaviour
         }
 
         DisableLegacy();
+        if (headRenderer != null) headRestPos = headRenderer.transform.localPosition;
+    }
+
+    /// <summary>
+    /// Nạp các khung hoạt ảnh vẽ cùng khung 256x256 với ảnh thân/đầu gốc (Resources/PixelArt/CharAnim/&lt;artId&gt;_walk0..3,
+    /// _idle0..1, _blink) rồi cắt đúng vùng + pivot của sprite gốc, nên khớp tuyệt đối với căn chỉnh hiện có.
+    /// Thiếu ảnh thì nhân vật vẫn chạy như cũ (chỉ nhún).
+    /// </summary>
+    private void BuildAnimFrames(string artId, Sprite body, Sprite head)
+    {
+        walkFrames = null; idleFrames = null; headOpen = head; headBlink = null;
+        if (string.IsNullOrEmpty(artId) || body == null) return;
+        Sprite[] w = new Sprite[4];
+        for (int i = 0; i < 4; i++) { w[i] = Cut("CharAnim/" + artId + "_walk" + i, body); if (w[i] == null) return; }
+        walkFrames = w;
+        Sprite i0 = Cut("CharAnim/" + artId + "_idle0", body), i1 = Cut("CharAnim/" + artId + "_idle1", body);
+        if (i0 != null && i1 != null) idleFrames = new[] { i0, i1 };
+        if (head != null) headBlink = Cut("CharAnim/" + artId + "_blink", head);
+        // 1 pixel lưới vẽ = 4 pixel ảnh
+        liftUnit = body.pixelsPerUnit > 0f ? 4f / body.pixelsPerUnit : 0f;
+        if (headRenderer != null) liftUnit *= headRenderer.transform.localScale.y;
+    }
+
+    private static readonly System.Collections.Generic.Dictionary<string, Texture2D> texCache = new System.Collections.Generic.Dictionary<string, Texture2D>();
+
+    private static Sprite Cut(string path, Sprite like)
+    {
+        if (!texCache.TryGetValue(path, out Texture2D tex))
+        {
+            tex = Resources.Load<Texture2D>("PixelArt/" + path);
+            texCache[path] = tex;
+        }
+        if (tex == null || like == null) return null;
+        Rect r = like.rect;
+        if (r.xMax > tex.width || r.yMax > tex.height) return null;
+        Vector2 pv = new Vector2(like.pivot.x / r.width, like.pivot.y / r.height);
+        Sprite sp = Sprite.Create(tex, r, pv, like.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        sp.name = path;
+        return sp;
     }
 
     /// <summary>Điểm (theo pixel trên ảnh gốc) mà sprite đang "ghim" vào object của nó.</summary>
@@ -213,8 +263,11 @@ public class CharacterSkin : MonoBehaviour
         if (bodyRenderer != null)
             bodyRenderer.transform.localPosition = prefabBodyPos + new Vector3(bodyAutoDelta.x * sg, bodyAutoDelta.y, 0f);
         if (headRenderer != null)
-            headRenderer.transform.localPosition = prefabHeadPos
+        {
+            headRestPos = prefabHeadPos
                 + new Vector3((headAutoDelta.x + headManual.x) * sg, headAutoDelta.y + headManual.y, 0f);
+            headRenderer.transform.localPosition = headRestPos;
+        }
     }
 
     private void DisableLegacy()
@@ -250,6 +303,58 @@ public class CharacterSkin : MonoBehaviour
         if (flip != lastFlip) { lastFlip = flip; ApplyPartPositions(flip); }
         if (bodyRenderer != null) bodyRenderer.flipX = flip;
         if (headRenderer != null) headRenderer.flipX = flip;
+        TickFrameAnimation(moving, dir);
+    }
+
+    private void TickFrameAnimation(bool moving, Vector2 dir)
+    {
+        if (bodyRenderer == null || walkFrames == null) return;
+        int lift = 0;
+        if (moving)
+        {
+            animTime += Time.deltaTime * WalkFps;
+            int f = (int)animTime % 4;
+            bodyRenderer.sprite = walkFrames[f];
+            lift = (f == 1 || f == 3) ? 1 : 0;
+            // bụi chân ở khung đặt chân xuống
+            if (f != lastWalkFrame && (f == 0 || f == 2))
+                CombatVFX.Instance?.Dust(transform.position + new Vector3(0f, -0.05f, 0f), xSign);
+            lastWalkFrame = f;
+        }
+        else
+        {
+            lastWalkFrame = -1;
+            animTime += Time.deltaTime * 1.6f;      // thở chậm
+            if (idleFrames != null)
+            {
+                int f = (int)animTime % 2;
+                bodyRenderer.sprite = idleFrames[f];
+                lift = f;
+            }
+        }
+
+        if (headRenderer == null) return;
+        headRenderer.transform.localPosition = headRestPos + new Vector3(0f, lift * liftUnit, 0f);
+
+        // chớp mắt ngẫu nhiên mỗi 2.5–4.5 giây
+        if (headBlink != null && headOpen != null)
+        {
+            if (blinkLeft > 0f)
+            {
+                blinkLeft -= Time.deltaTime;
+                if (blinkLeft <= 0f) headRenderer.sprite = headOpen;
+            }
+            else
+            {
+                blinkTimer -= Time.deltaTime;
+                if (blinkTimer <= 0f)
+                {
+                    blinkTimer = Random.Range(2.5f, 4.5f);
+                    blinkLeft = 0.13f;
+                    headRenderer.sprite = headBlink;
+                }
+            }
+        }
     }
 
     private void LateUpdate()

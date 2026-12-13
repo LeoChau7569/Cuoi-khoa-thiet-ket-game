@@ -32,7 +32,7 @@ public class WeaponManager : MonoBehaviour
     [Header("Giới Hạn Chỉ Số & Tách Tia")]
     [SerializeField] private float minFireRateMultiplier = 0.5f;
     [SerializeField] private float maxFireRateMultiplier = 3.6f;
-    [SerializeField] private float maxMoveSpeedMultiplier = 2.6f;
+    [SerializeField] private float maxMoveSpeedMultiplier = 1.5f;
     [SerializeField] private int maxArcanaStacks = 5;
     [SerializeField] private int maxProjectileCount = 24;
     [SerializeField] private float maxSpreadAngle = 120f;
@@ -511,7 +511,7 @@ public class WeaponManager : MonoBehaviour
             {
                 case ArcanaEffectType.SwiftFoot:
                     if (PlayerStats.Instance.moveSpeedMultiplier < maxMoveSpeedMultiplier)
-                        PlayerStats.Instance.moveSpeedMultiplier = Mathf.Min(maxMoveSpeedMultiplier, PlayerStats.Instance.moveSpeedMultiplier + 0.22f);
+                        PlayerStats.Instance.moveSpeedMultiplier = Mathf.Min(maxMoveSpeedMultiplier, PlayerStats.Instance.moveSpeedMultiplier + 0.10f);
                     break;
                 case ArcanaEffectType.RapidFire:
                     if (PlayerStats.Instance.fireRateMultiplier < maxFireRateMultiplier)

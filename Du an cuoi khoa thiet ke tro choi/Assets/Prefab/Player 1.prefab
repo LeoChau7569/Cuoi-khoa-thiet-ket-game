@@ -356,7 +356,7 @@ MonoBehaviour:
   baseStats:
     statsChangeType: 0
     maxHealth: 100
-    speed: 5
+    speed: 3.2
     attackConfig: {fileID: 11400000, guid: 3b8e57e80da694c4bb24f3fc4d357d31, type: 2}
 --- !u!114 &7218159103960599550
 MonoBehaviour:
@@ -509,7 +509,7 @@ MonoBehaviour:
     m_Bits: 64
   minFireRateMultiplier: 0.5
   maxFireRateMultiplier: 3.6
-  maxMoveSpeedMultiplier: 2.6
+  maxMoveSpeedMultiplier: 1.5
   maxArcanaStacks: 5
   maxProjectileCount: 24
   maxSpreadAngle: 120
@@ -680,19 +680,11 @@ MonoBehaviour:
     head: {fileID: -5545282852791885289, guid: 63a94506ffc28754094b8c2e21cfd6a9, type: 3}
     tint: {r: 1, g: 1, b: 1, a: 1}
     worldHeight: 1.7
-    offset: {x: 0, y: 0}
-    scale: 1
-    headOffset: {x: 0, y: 0}
   - skinName: "S\xE1t Th\u1EE7 B\xF3ng \u0110\xEAm"
     body: {fileID: -6776947424233573335, guid: 2cade425802a98c43b9c2b5347b164b5, type: 3}
     head: {fileID: -795043267590686304, guid: 413e74b158da1974cafb9113b967c94d, type: 3}
     tint: {r: 1, g: 1, b: 1, a: 1}
     worldHeight: 1.7
-    offset: {x: 0, y: 0}
-    scale: 1
-    headOffset: {x: 0, y: 0}
-  autoAlignToFirstSkin: 1
-  autoHeadExtraDrop: -0.07
   bobAmount: 0.05
   bobSpeed: 14
 --- !u!1 &5382512093449542516
