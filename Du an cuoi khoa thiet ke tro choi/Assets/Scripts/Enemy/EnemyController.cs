@@ -59,8 +59,8 @@ public partial class EnemyController : MonoBehaviour
     [SerializeField] private float pickupMagnetPullSpeed = 15f;
 
     [Header("Rớt Cục Máu (Health_Orb)")]
-    [SerializeField] private float healthOrbDropChance = 0.5f;
-    [SerializeField] private int maxActiveHealthOrbs = 50;
+    [SerializeField] private float healthOrbDropChance = 0.05f;
+    [SerializeField] private int maxActiveHealthOrbs = 300;
 
     [Header("Map Boundaries")]
     [SerializeField] private float enemyBorderPadding = 0.25f;
@@ -2034,10 +2034,12 @@ public partial class EnemyController : MonoBehaviour
             ObjectPooler.Instance.GetFromPool("EXP_Gem", transform.position + (Vector3)scatter, Quaternion.identity);
         }
 
-       // Tỷ lệ rớt 50% từ quái thường (100% từ Elite/Boss), tối đa 50 cục máu cùng lúc trên sân
-        if (GetActiveHealthOrbCount() < maxActiveHealthOrbs && (isEliteEnemy || isBossEnemy || Random.value < healthOrbDropChance))
+        // Tỷ lệ rớt 5% từ quái thường (100% từ Elite/Boss), tối đa 50 cục máu cùng lúc trên sân
+        // Bình máu hiếm như Vampire Survivors: ~1.5% mỗi con, tối đa 10 bình nằm trên đất
+        if (GetActiveHealthOrbCount() < Mathf.Min(maxActiveHealthOrbs, 10) && (isEliteEnemy || isBossEnemy || Random.value < Mathf.Min(healthOrbDropChance, 0.015f)))
         {
             ObjectPooler.Instance.GetFromPool("Health_Orb", transform.position, Quaternion.identity);
+            cachedActiveHealthOrbs++;
         }
 
         if ((isEliteEnemy || isBossEnemy) && WaveDirector.Instance != null)
